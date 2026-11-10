@@ -69,6 +69,7 @@ import AdvanceSaleReportsPage from "./pages/Sales/AdvanceSaleReportsPage.vue";
 import TerminalCommissionReportsPage from "./pages/Sales/TerminalCommissionReportsPage.vue";
 import TerminalSaleReportsPage from "./pages/Sales/TerminalSaleReportsPage.vue";
 import TerminalDiscountReportsPage from "./pages/Sales/TerminalDiscountReportsPage.vue";
+import BookingDiscountReportsPage from "./pages/Sales/BookingDiscountReportsPage.vue";
 import ScheduleDropReportPage from "./pages/ScheduleDrop/ScheduleDropReportPage.vue";
 import ConfirmCancellationPage from "./pages/Cancel/ConfirmCancelationPage.vue";
 import OverIssuePage from "./pages/Cancel/OverIssuePage.vue";
@@ -464,6 +465,11 @@ const routes = [
         path: url + "reports/summary/close/trip",
         component: CloseSummeryReportPage,
         name: "summery-report",
+    },
+    {
+        path: url + "reports/booking/discounts",
+        component: BookingDiscountReportsPage,
+        name: "booking-discount-reports",
     },
     {
         path: url + "office/expenses",

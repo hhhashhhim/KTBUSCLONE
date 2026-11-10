@@ -487,6 +487,10 @@ export default {
                             allow: true,
                         },
                         {
+                            name: "booking-discount-reports",
+                            allow: true,
+                        },
+                        {
                             name: "commission",
                             allow: true,
                         },

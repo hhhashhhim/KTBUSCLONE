@@ -209,6 +209,11 @@
                                 <i class="fas fa-clock"></i> Closed Trip Report
                             </router-link>
                         </li>
+                        <li class="dropdown" v-if="checkForSubmenu('booking-discount-reports')">
+                            <router-link class="nav-link text-capitalize" :to="{ name: 'booking-discount-reports' }">
+                                <i class="fas fa-tags"></i> Booking Discount Reports
+                            </router-link>
+                        </li>
                         <li class="dropdown" v-if="checkForSubmenu('expenses')">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'office-expenses-page' }">
                                 <i class="fas fa-bookmark"></i> Office Expenses
