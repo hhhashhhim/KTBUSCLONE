@@ -209,7 +209,7 @@
                                 <i class="fas fa-clock"></i> Closed Trip Report
                             </router-link>
                         </li>
-                        <li class="dropdown" v-if="checkForSubmenu('booking-discount-reports')">
+                        <li class="dropdown" v-if="canViewBookingDiscountReports()">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'booking-discount-reports' }">
                                 <i class="fas fa-tags"></i> Booking Discount Reports
                             </router-link>
@@ -770,6 +770,11 @@ export default {
                 });
             }
             return valid;
+        },
+        canViewBookingDiscountReports() {
+            const reports = (this.permissions || []).find(module => module.name === 'reports');
+            const hasNewPermission = (reports?.childs || []).some(child => child.name === 'booking-discount-reports');
+            return this.checkForSubmenu(hasNewPermission ? 'booking-discount-reports' : 'close-trip');
         },
        
        async getTerminalCancellationPendingCount() {

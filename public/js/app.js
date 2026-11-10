@@ -29423,6 +29423,15 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
 
       return valid;
     },
+    canViewBookingDiscountReports: function canViewBookingDiscountReports() {
+      var reports = (this.permissions || []).find(function (module) {
+        return module.name === 'reports';
+      });
+      var hasNewPermission = ((reports === null || reports === void 0 ? void 0 : reports.childs) || []).some(function (child) {
+        return child.name === 'booking-discount-reports';
+      });
+      return this.checkForSubmenu(hasNewPermission ? 'booking-discount-reports' : 'close-trip');
+    },
     getTerminalCancellationPendingCount: function getTerminalCancellationPendingCount() {
       var _this5 = this;
 
@@ -95990,7 +95999,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     _: 1
     /* STABLE */
 
-  })])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.checkForSubmenu('booking-discount-reports') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("li", _hoisted_79, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_router_link, {
+  })])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.canViewBookingDiscountReports() ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("li", _hoisted_79, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_router_link, {
     "class": "nav-link text-capitalize",
     to: {
       name: 'booking-discount-reports'
