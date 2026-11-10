@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Report;
 
 use App\Http\Controllers\Controller;
 use App\Models\Bus\BusClass;
+use App\Models\admin\Role;
 use App\Models\Route\Route;
 use App\Models\Terminal;
 use App\Models\User;
@@ -22,7 +23,7 @@ class BookingDiscountReportsController extends Controller
 
     public function options()
     {
-        if (!checkForSubmenu('booking-discount-reports')) {
+        if (!$this->canViewReports()) {
             return response()->json(['message' => 'You are not authorized to view booking discount reports.'], 403);
         }
 
@@ -38,7 +39,7 @@ class BookingDiscountReportsController extends Controller
 
     public function run(Request $request)
     {
-        if (!checkForSubmenu('booking-discount-reports')) {
+        if (!$this->canViewReports()) {
             return response()->json(['message' => 'You are not authorized to view booking discount reports.'], 403);
         }
 
@@ -108,6 +109,17 @@ class BookingDiscountReportsController extends Controller
         }
 
         return $query;
+    }
+
+    private function canViewReports(): bool
+    {
+        $role = Role::find(Auth::user()->role_id);
+        $reportModule = collect($role->permissions ?? [])->firstWhere('name', 'reports');
+        $hasNewPermission = collect($reportModule['childs'] ?? [])->contains('name', 'booking-discount-reports');
+
+        // Existing sessions and roles may still have the old report menu shape.
+        // An explicit denial of the new permission always takes precedence.
+        return checkForSubmenu($hasNewPermission ? 'booking-discount-reports' : 'close-trip');
     }
 
     private function measures(): string

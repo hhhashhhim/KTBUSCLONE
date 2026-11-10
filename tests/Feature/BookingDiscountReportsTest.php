@@ -100,10 +100,20 @@ class BookingDiscountReportsTest extends TestCase
 
     public function test_permission_is_required(): void
     {
-        DB::table('roles')->where('id', 1)->update(['permissions' => json_encode([['name' => 'reports', 'allow' => true, 'childs' => [['name' => 'booking-discount-reports', 'allow' => false]]]])]);
+        DB::table('roles')->where('id', 1)->update(['permissions' => json_encode([['name' => 'reports', 'allow' => true, 'childs' => [
+            ['name' => 'close-trip', 'allow' => true], ['name' => 'booking-discount-reports', 'allow' => false],
+        ]]])]);
         $this->assertSame(403, app(BookingDiscountReportsController::class)->run(new Request([
             'report' => 'routes', 'from' => '2026-11-01', 'to' => '2026-11-30',
         ]))->status());
+    }
+
+    public function test_existing_closed_trip_roles_can_open_report_before_permission_migration(): void
+    {
+        DB::table('roles')->where('id', 1)->update(['permissions' => json_encode([['name' => 'reports', 'allow' => true, 'childs' => [
+            ['name' => 'close-trip', 'allow' => true],
+        ]]])]);
+        $this->assertEquals(2, $this->report('routes')['summary']['seats']);
     }
 
     public function test_every_report_view_runs_and_options_remain_company_scoped(): void
