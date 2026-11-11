@@ -226,6 +226,26 @@ class BookingDiscountReportsTest extends TestCase
         $this->assertEquals(0, $october['summary']['seats']);
     }
 
+    public function test_card_history_pages_cover_every_ticket_without_duplicates(): void
+    {
+        for ($id = 100; $id < 155; $id++) {
+            $this->ticket($id, ['discount_type' => 'discount', 'seat_fare' => 1000,
+                'discount' => 100, 'discount_card_type_id' => 10,
+                'discount_card_category_name' => 'Gold', 'discount_card_amount' => 100]);
+        }
+        $controller = app(BookingDiscountReportsController::class);
+        $filters = ['report' => 'card-usage', 'from' => '2026-11-01', 'to' => '2026-11-30'];
+        $first = $controller->run(new Request($filters + ['page' => 1]))->getData(true);
+        $second = $controller->run(new Request($filters + ['page' => 2]))->getData(true);
+        $ids = array_merge(array_column($first['rows'], 'id'), array_column($second['rows'], 'id'));
+        $this->assertEquals(56, $first['summary']['seats']);
+        $this->assertCount(50, $first['rows']);
+        $this->assertCount(6, $second['rows']);
+        $this->assertCount(56, array_unique($ids));
+        $this->assertTrue($first['has_more']);
+        $this->assertFalse($second['has_more']);
+    }
+
     public function test_permission_migration_places_report_after_closed_trip_and_preserves_existing_roles(): void
     {
         Schema::create('companies', function (Blueprint $table) {

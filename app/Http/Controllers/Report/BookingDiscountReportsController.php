@@ -83,9 +83,9 @@ class BookingDiscountReportsController extends Controller
         $summary = (clone $base)->selectRaw($this->measures())->first();
 
         if (in_array($report, ['tickets', 'card-usage'], true)) {
-            $page = $this->ticketRows($base)->simplePaginate(50);
+            $page = $this->ticketRows($base)->simplePaginate(50, ['*'], 'page', $data['page'] ?? 1);
         } else {
-            $page = $this->groupedRows($base, $report)->simplePaginate(50);
+            $page = $this->groupedRows($base, $report)->simplePaginate(50, ['*'], 'page', $data['page'] ?? 1);
         }
 
         return response()->json([
@@ -316,7 +316,8 @@ class BookingDiscountReportsController extends Controller
         $page = $query->selectRaw('da.id, da.name AS customer, da.cnic, da.rfId AS card_number, '
             .'dc.name AS card_category, da.expiry_date, da.created_at AS assigned_at, '
             ."CASE WHEN da.deleted_at IS NOT NULL THEN 'Removed' WHEN da.expiry_date IS NULL THEN 'No expiry' WHEN da.expiry_date < CURRENT_DATE THEN 'Expired' ELSE 'Active' END AS card_status")
-            ->orderBy($byExpiry ? 'da.expiry_date' : 'da.created_at')->orderBy('da.id')->simplePaginate(50);
+            ->orderBy($byExpiry ? 'da.expiry_date' : 'da.created_at')->orderBy('da.id')
+            ->simplePaginate(50, ['*'], 'page', $filters['page'] ?? 1);
 
         return response()->json([
             'rows' => $page->items(), 'page' => $page->currentPage(), 'has_more' => $page->hasMorePages(),
