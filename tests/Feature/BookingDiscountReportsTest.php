@@ -24,7 +24,9 @@ class BookingDiscountReportsTest extends TestCase
 
         foreach (['users' => ['company_id', 'name', 'role_id'], 'roles' => ['permissions'],
             'customers' => ['name', 'cnic'], 'routes' => ['company_id', 'name'],
-            'terminals' => ['company_id', 'name'], 'bus_classes' => ['company_id', 'name']] as $name => $columns) {
+            'terminals' => ['company_id', 'name'], 'bus_classes' => ['company_id', 'name'],
+            'discount_types' => ['company_id', 'name'],
+            'discount_assigns' => ['company_id', 'cnic', 'card_type_id', 'name', 'rfId', 'expiry_date']] as $name => $columns) {
             Schema::create($name, function (Blueprint $table) use ($columns) {
                 $table->increments('id');
                 foreach ($columns as $column) $table->text($column)->nullable();
@@ -34,9 +36,9 @@ class BookingDiscountReportsTest extends TestCase
         Schema::create('tickets', function (Blueprint $table) {
             $table->increments('id');
             foreach (['company_id', 'customer_id', 'route_id', 'terminal_id', 'bus_class_id', 'added_by', 'invoice_id',
-                'seat_no', 'type', 'discount_type'] as $column) $table->text($column)->nullable();
+                'seat_no', 'type', 'discount_type', 'discount_card_assign_id', 'discount_card_type_id', 'discount_card_category_name', 'booked_time'] as $column) $table->text($column)->nullable();
             foreach (['seat_fare', 'discount', 'quota_discount', 'terminal_discount',
-                'schedule_discount', 'points_usage'] as $column) $table->decimal($column, 12, 2)->nullable();
+                'schedule_discount', 'points_usage', 'discount_card_amount'] as $column) $table->decimal($column, 12, 2)->nullable();
             $table->timestamps(); $table->softDeletes();
         });
 
@@ -128,6 +130,100 @@ class BookingDiscountReportsTest extends TestCase
         DB::table('routes')->insert(['id' => 2, 'company_id' => 2, 'name' => 'Other company']);
         $options = app(BookingDiscountReportsController::class)->options()->getData(true);
         $this->assertCount(1, $options['routes']);
+    }
+
+    public function test_category_history_cnic_and_multi_category_filters_include_both_date_boundaries(): void
+    {
+        DB::table('discount_types')->insert([
+            ['id' => 10, 'company_id' => 1, 'name' => 'Gold'],
+            ['id' => 11, 'company_id' => 1, 'name' => 'Silver'],
+            ['id' => 12, 'company_id' => 2, 'name' => 'Other company'],
+        ]);
+        DB::table('discount_assigns')->insert(['id' => 20, 'company_id' => 1, 'cnic' => '123',
+            'card_type_id' => 10, 'name' => 'A customer', 'expiry_date' => '2026-12-01',
+            'created_at' => '2026-01-01 00:00:00']);
+        DB::table('customers')->insert(['id' => 2, 'name' => 'B customer', 'cnic' => '456']);
+        $this->ticket(6, ['customer_id' => 2, 'discount_type' => 'discount', 'seat_fare' => 600,
+            'discount' => 60, 'discount_card_type_id' => 11, 'discount_card_amount' => 60,
+            'created_at' => '2026-11-30 23:59:59']);
+        $this->ticket(7, ['customer_id' => 2, 'discount_type' => 'discount', 'seat_fare' => 600,
+            'discount' => 60, 'discount_card_type_id' => 11, 'discount_card_amount' => 60,
+            'created_at' => '2026-10-01 00:00:00']);
+        $controller = app(BookingDiscountReportsController::class);
+        $filters = ['report' => 'card-usage', 'from' => '2026-11-01', 'to' => '2026-11-30',
+            'source' => 'discount_card', 'card_category_ids' => [10, 11]];
+        $both = $controller->run(new Request($filters))->getData(true);
+        $this->assertEquals(2, $both['summary']['seats']);
+        $this->assertCount(2, $both['rows']);
+        $this->assertEqualsCanonicalizing(['Inferred from current card', 'Recorded'], array_column($both['rows'], 'attribution'));
+        $categorySummary = $controller->run(new Request(array_merge($filters, ['report' => 'card-categories'])))->getData(true);
+        $this->assertEqualsCanonicalizing(['Gold', 'Silver'], array_column($categorySummary['rows'], 'group_label'));
+
+        $gold = $controller->run(new Request(array_merge($filters, ['card_category_ids' => [10], 'cnic' => '123'])))->getData(true);
+        $this->assertEquals(1, $gold['summary']['seats']);
+        $this->assertSame('Gold', $gold['rows'][0]['card_category']);
+        $this->assertEquals(0, $gold['summary']['recorded_card_savings']);
+
+        $allTime = $controller->run(new Request(array_merge($filters, ['from' => null, 'card_category_ids' => [11]])))->getData(true);
+        $this->assertEquals(2, $allTime['summary']['seats']);
+        $this->assertEquals(120, $allTime['summary']['recorded_card_savings']);
+
+        $invalid = $controller->run(new Request(array_merge($filters, ['card_category_ids' => [12]])));
+        $this->assertSame(422, $invalid->status());
+
+        $other = $controller->run(new Request(['report' => 'tickets', 'from' => '2026-11-01',
+            'to' => '2026-11-30', 'source' => 'other']))->getData(true);
+        $this->assertEquals(1, $other['summary']['seats']);
+    }
+
+    public function test_unattributed_legacy_card_is_not_lost_and_expiry_report_includes_removed_cards(): void
+    {
+        $controller = app(BookingDiscountReportsController::class);
+        $card = $controller->run(new Request(['report' => 'card-usage', 'from' => null,
+            'to' => '2026-11-30', 'source' => 'discount_card']))->getData(true);
+        $this->assertEquals(1, $card['summary']['seats']);
+        $this->assertEquals(1, $card['unattributed_card_tickets']);
+        $this->assertSame('Unknown', $card['rows'][0]['attribution']);
+        $withRemoved = $controller->run(new Request(['report' => 'tickets', 'from' => null,
+            'to' => '2026-11-30', 'include_removed' => true]))->getData(true);
+        $this->assertEquals(3, $withRemoved['summary']['seats']);
+        $this->assertEquals(1, $withRemoved['summary']['removed_tickets']);
+        $this->assertContains('Removed / cancelled', array_column($withRemoved['rows'], 'ticket_status'));
+
+        DB::table('discount_types')->insert(['id' => 10, 'company_id' => 1, 'name' => 'Gold']);
+        DB::table('discount_assigns')->insert([
+            ['id' => 20, 'company_id' => 1, 'cnic' => '123', 'card_type_id' => 10,
+                'name' => 'A customer', 'expiry_date' => '2026-11-20', 'created_at' => '2026-01-01 00:00:00', 'deleted_at' => null],
+            ['id' => 21, 'company_id' => 1, 'cnic' => '456', 'card_type_id' => 10,
+                'name' => 'B customer', 'expiry_date' => '2026-11-25', 'created_at' => '2026-01-01 00:00:00', 'deleted_at' => '2026-10-01 00:00:00'],
+        ]);
+        $expiry = $controller->run(new Request(['report' => 'card-expiry', 'from' => '2026-11-01',
+            'to' => '2026-11-30', 'card_category_ids' => [10]]))->getData(true);
+        $this->assertEquals(2, $expiry['summary']['cards']);
+        $this->assertCount(2, $expiry['rows']);
+        $this->assertContains('Removed', array_column($expiry['rows'], 'card_status'));
+        DB::table('discount_assigns')->insert(['id' => 22, 'company_id' => 1, 'cnic' => '789',
+            'card_type_id' => 10, 'name' => 'No expiry card', 'created_at' => '2026-11-01 10:00:00']);
+        $register = $controller->run(new Request(['report' => 'card-register', 'from' => null,
+            'to' => '2026-11-30', 'card_category_ids' => [10]]))->getData(true);
+        $this->assertEquals(3, $register['summary']['cards']);
+        $this->assertContains('No expiry card', array_column($register['rows'], 'customer'));
+    }
+
+    public function test_advance_ticket_uses_confirmation_date_in_discount_history(): void
+    {
+        DB::table('discount_types')->insert(['id' => 10, 'company_id' => 1, 'name' => 'Gold']);
+        $this->ticket(8, ['discount_type' => 'discount', 'discount' => 90, 'seat_fare' => 900,
+            'discount_card_type_id' => 10, 'discount_card_amount' => 90,
+            'created_at' => '2026-10-20 12:00:00', 'booked_time' => '2026-11-02 14:00:00']);
+        $controller = app(BookingDiscountReportsController::class);
+        $november = $controller->run(new Request(['report' => 'card-usage',
+            'from' => '2026-11-01', 'to' => '2026-11-30', 'card_category_ids' => [10]]))->getData(true);
+        $this->assertEquals(1, $november['summary']['seats']);
+        $this->assertSame('2026-11-02 14:00:00', $november['rows'][0]['created_at']);
+        $october = $controller->run(new Request(['report' => 'card-usage',
+            'from' => '2026-10-01', 'to' => '2026-10-31', 'card_category_ids' => [10]]))->getData(true);
+        $this->assertEquals(0, $october['summary']['seats']);
     }
 
     public function test_permission_migration_places_report_after_closed_trip_and_preserves_existing_roles(): void

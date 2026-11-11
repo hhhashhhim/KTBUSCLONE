@@ -615,7 +615,7 @@ if (!function_exists('ticketDiscountType')) {
 
 //Updated Already advanced Booked Seat
 if (!function_exists('updateAdvancedSeat')) {
-    function updateAdvancedSeat($request, $invoice, $finalAmountDiscount)
+    function updateAdvancedSeat($request, $invoice, $finalAmountDiscount, $discountAssign = null, $discountCard = null, $discountFromCard = 0)
     {
         // $customerData =  Customer::where('company_id', Auth::user()->company_id)->where('cnic', plainContactAndCnic($request->customerCNIC))->orWhere("contact",plainContactAndCnic($request->contact))->first();
         $customerData =  Customer::where('company_id', Auth::user()->company_id)->where('cnic', plainContactAndCnic($request->customerCNIC))->first();
@@ -660,6 +660,10 @@ if (!function_exists('updateAdvancedSeat')) {
                 'updated_by' => Auth::user()->id,
                 'booked_time' => date("Y-m-d H:i:s"),
                 'discount_type'       => ticketDiscountType($request),
+                'discount_card_assign_id' => $discountAssign ? $discountAssign->id : null,
+                'discount_card_type_id' => $discountCard ? $discountCard->id : null,
+                'discount_card_category_name' => $discountCard ? $discountCard->name : null,
+                'discount_card_amount' => $discountAssign && !$request->discount ? round($discountFromCard / count($request->alreadyBookedId), 2) : 0,
                 'points_usage' => bookingUsesPoints($request) ? (($request->pointsUseInput ?? 0) / count($request->alreadyBookedId)) : 0,
             ]);
 

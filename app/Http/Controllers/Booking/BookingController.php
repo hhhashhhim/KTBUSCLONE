@@ -488,6 +488,9 @@ class BookingController extends Controller
                 // -----------------------------
                 // Discount Card application (after OTP verification)
                 // -----------------------------
+                $discountAssign = null;
+                $discountCard = null;
+                $discountFromCard = 0;
                 if (bookingUsesDiscount($request) && $request->boolean('discount_otp_valid')) {
                     $discountAssign = DiscountAssign::where('company_id', Auth::user()->company_id)
                         ->when($request->discountCardId, function ($query) use ($request) {
@@ -611,7 +614,7 @@ class BookingController extends Controller
                 //Reservation To Booking
                 if (isset($request->flag) && $request->flag == 1) {
                     //If Reserved seat is converted into Issued/Booked
-                    $allTicket = updateAdvancedSeat($request, $invoice, $finalAmountDiscount);
+                    $allTicket = updateAdvancedSeat($request, $invoice, $finalAmountDiscount, $discountAssign, $discountCard, $discountFromCard);
 
                     ActivityLog::create([
                         "activity_by"    => Auth::user()->id,
@@ -696,6 +699,10 @@ class BookingController extends Controller
                             'gender'              => $request->gender,
                             'type'                => $request->type,
                             'discount_type'       => ticketDiscountType($request),
+                            'discount_card_assign_id' => $discountAssign ? $discountAssign->id : null,
+                            'discount_card_type_id' => $discountCard ? $discountCard->id : null,
+                            'discount_card_category_name' => $discountCard ? $discountCard->name : null,
+                            'discount_card_amount' => $discountAssign && !$request->discount ? round($discountFromCard / count($request->selectedSeats), 2) : 0,
                             'booked_time'         => date("Y-m-d H:i:s"),
                             'added_by'            => Auth::user()->id,
                             'updated_by'          => Auth::user()->id,
