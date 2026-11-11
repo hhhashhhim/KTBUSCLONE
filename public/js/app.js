@@ -31409,14 +31409,18 @@ var emptyFilters = function emptyFilters() {
   return {
     from: localDate(new Date(today.getFullYear(), today.getMonth(), 1)),
     to: localDate(today),
+    source: 'all',
+    cnic: '',
+    card_category_ids: [],
     route_id: '',
     terminal_id: '',
     user_id: '',
-    bus_class_id: ''
+    bus_class_id: '',
+    include_removed: false
   };
 };
 
-var moneyFields = ['gross_fare', 'ticket_discount', 'quota_discount', 'terminal_discount', 'schedule_discount', 'net_sales'];
+var moneyFields = ['gross_fare', 'ticket_discount', 'quota_discount', 'terminal_discount', 'schedule_discount', 'net_sales', 'recorded_card_savings'];
 var breakdown = [{
   key: 'seats',
   label: 'Seats',
@@ -31462,11 +31466,13 @@ var breakdown = [{
       hasRun: false,
       error: '',
       filters: emptyFilters(),
+      dateScope: 'range',
       options: {
         routes: [],
         terminals: [],
         users: [],
-        bus_classes: []
+        bus_classes: [],
+        card_categories: []
       },
       results: {
         rows: [],
@@ -31526,6 +31532,26 @@ var breakdown = [{
         name: 'Discounted ticket details',
         description: 'Individual invoice, customer, seat and discount amounts',
         icon: 'fas fa-ticket-alt'
+      }, {
+        key: 'card-categories',
+        name: 'Card category usage',
+        description: 'Gold and other categories, with recorded and inferred history separated',
+        icon: 'fas fa-layer-group'
+      }, {
+        key: 'card-usage',
+        name: 'Discount card ticket history',
+        description: 'Every discounted card ticket, searchable by CNIC and multiple categories',
+        icon: 'fas fa-history'
+      }, {
+        key: 'card-register',
+        name: 'Cards issued by category',
+        description: 'Issued cards, holders and expiry dates, including cards without expiry',
+        icon: 'fas fa-address-card'
+      }, {
+        key: 'card-expiry',
+        name: 'Discount card expiry',
+        description: 'Cards expiring in a period, including expired and removed cards',
+        icon: 'fas fa-hourglass-end'
       }]
     };
   },
@@ -31536,6 +31562,50 @@ var breakdown = [{
       return this.reports.find(function (item) {
         return item.key === _this.selected;
       }) || null;
+    },
+    isCardReport: function isCardReport() {
+      return ['card-categories', 'card-usage', 'card-register', 'card-expiry'].includes(this.selected);
+    },
+    isCardDirectory: function isCardDirectory() {
+      return ['card-register', 'card-expiry'].includes(this.selected);
+    },
+    isExpiry: function isExpiry() {
+      return this.selected === 'card-expiry';
+    },
+    isDetail: function isDetail() {
+      return ['tickets', 'card-usage'].includes(this.selected);
+    },
+    allTime: function allTime() {
+      return this.dateScope === 'all_time';
+    },
+    dateScopeOptions: function dateScopeOptions() {
+      return [{
+        id: 'range',
+        text: 'Selected dates'
+      }, {
+        id: 'all_time',
+        text: 'From first record through end date'
+      }];
+    },
+    sourceOptions: function sourceOptions() {
+      return [{
+        id: 'all',
+        text: 'All discount types'
+      }, {
+        id: 'discount_card',
+        text: 'Discount card only'
+      }, {
+        id: 'other',
+        text: 'Other discounts (including loyalty)'
+      }];
+    },
+    cardCategoryOptions: function cardCategoryOptions() {
+      return (this.options.card_categories || []).map(function (item) {
+        return {
+          id: item.id,
+          text: item.name
+        };
+      });
     },
     routeOptions: function routeOptions() {
       return this.asOptions(this.options.routes);
@@ -31550,7 +31620,29 @@ var breakdown = [{
       return this.asOptions(this.options.bus_classes);
     },
     columns: function columns() {
-      if (this.selected === 'tickets') return [{
+      if (this.isCardDirectory) return [{
+        key: 'customer',
+        label: 'Customer'
+      }, {
+        key: 'cnic',
+        label: 'CNIC'
+      }, {
+        key: 'card_number',
+        label: 'Card #'
+      }, {
+        key: 'card_category',
+        label: 'Category'
+      }, {
+        key: 'assigned_at',
+        label: 'Assigned at'
+      }, {
+        key: 'expiry_date',
+        label: 'Expiry date'
+      }, {
+        key: 'card_status',
+        label: 'Status'
+      }];
+      if (this.isDetail) return [{
         key: 'created_at',
         label: 'Booked at'
       }, {
@@ -31559,6 +31651,15 @@ var breakdown = [{
       }, {
         key: 'customer',
         label: 'Customer'
+      }, {
+        key: 'cnic',
+        label: 'CNIC'
+      }, {
+        key: 'card_category',
+        label: 'Card category'
+      }, {
+        key: 'attribution',
+        label: 'Category source'
       }, {
         key: 'route',
         label: 'Route'
@@ -31574,13 +31675,24 @@ var breakdown = [{
       }, {
         key: 'discount_type',
         label: 'Method'
+      }, {
+        key: 'ticket_status',
+        label: 'Ticket status'
       }].concat(_toConsumableArray(breakdown.filter(function (item) {
         return !['seats', 'invoices'].includes(item.key);
-      })));
+      })), [{
+        key: 'recorded_card_savings',
+        label: 'Recorded card savings',
+        numeric: true
+      }]);
       var first = [{
         key: 'group_label',
         label: this.groupLabel()
       }];
+      if (this.selected === 'card-categories') first.push({
+        key: 'attribution',
+        label: 'Category source'
+      });
       if (this.selected === 'loyalty-customers') first.push({
         key: 'reference',
         label: 'CNIC'
@@ -31628,13 +31740,23 @@ var breakdown = [{
         'bus-classes': 'Bus class',
         daily: 'Booking date',
         monthly: 'Booking month',
-        methods: 'Method'
+        methods: 'Method',
+        'card-categories': 'Card category'
       }[this.selected] || 'Customer';
     },
     selectReport: function selectReport(report) {
       this.selected = report.key;
       this.hasRun = false;
       this.error = '';
+      this.dateScope = 'range';
+      this.filters = emptyFilters();
+      if (this.isCardReport) this.filters.source = 'discount_card';
+
+      if (this.isExpiry) {
+        var today = new Date();
+        this.filters.from = localDate(today);
+        this.filters.to = localDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30));
+      }
     },
     closeReport: function closeReport() {
       this.selected = '';
@@ -31642,9 +31764,7 @@ var breakdown = [{
       this.error = '';
     },
     resetFilters: function resetFilters() {
-      this.filters = emptyFilters();
-      this.hasRun = false;
-      this.error = '';
+      this.selectReport(this.currentReport);
     },
     loadOptions: function loadOptions() {
       var _this2 = this;
@@ -31697,12 +31817,12 @@ var breakdown = [{
                 return _context2.abrupt("return");
 
               case 2:
-                if (!(!_this3.filters.from || !_this3.filters.to || _this3.filters.from > _this3.filters.to)) {
+                if (!(!_this3.filters.to || !_this3.allTime && (!_this3.filters.from || _this3.filters.from > _this3.filters.to))) {
                   _context2.next = 5;
                   break;
                 }
 
-                _this3.error = 'Choose a valid booking date range.';
+                _this3.error = 'Choose a valid date range, or select From first record.';
                 return _context2.abrupt("return");
 
               case 5:
@@ -31713,6 +31833,8 @@ var breakdown = [{
                 return _this3.callApi('post', 'reports/booking-discounts/run', _objectSpread(_objectSpread({
                   report: _this3.selected
                 }, _this3.filters), {}, {
+                  from: _this3.allTime ? null : _this3.filters.from,
+                  card_category_ids: _this3.isCardReport || _this3.filters.source === 'discount_card' ? _this3.filters.card_category_ids : [],
                   page: page
                 }));
 
@@ -99744,23 +99866,15 @@ var _hoisted_20 = {
 var _hoisted_21 = {
   "class": "col-lg-2 col-md-3 form-group"
 };
-
-var _hoisted_22 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Booked from "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
-    "class": "text-danger"
-  }, "*")], -1
-  /* HOISTED */
-  );
-});
-
+var _hoisted_22 = ["disabled"];
 var _hoisted_23 = {
   "class": "col-lg-2 col-md-3 form-group"
 };
 
 var _hoisted_24 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Booked to "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "text-danger"
-  }, "*")], -1
+  }, "*", -1
   /* HOISTED */
   );
 });
@@ -99770,17 +99884,18 @@ var _hoisted_25 = {
 };
 
 var _hoisted_26 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Route", -1
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Date scope", -1
   /* HOISTED */
   );
 });
 
 var _hoisted_27 = {
+  key: 0,
   "class": "col-lg-2 col-md-3 form-group"
 };
 
 var _hoisted_28 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Terminal", -1
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Discount type", -1
   /* HOISTED */
   );
 });
@@ -99790,65 +99905,131 @@ var _hoisted_29 = {
 };
 
 var _hoisted_30 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Booked by", -1
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Customer CNIC", -1
   /* HOISTED */
   );
 });
 
 var _hoisted_31 = {
-  "class": "col-lg-2 col-md-3 form-group"
+  key: 1,
+  "class": "col-lg-3 col-md-6 form-group"
 };
 
 var _hoisted_32 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Bus class", -1
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Card categories", -1
   /* HOISTED */
   );
 });
 
 var _hoisted_33 = {
-  "class": "col-12 d-flex justify-content-end report-actions"
+  key: 2,
+  "class": "col-lg-2 col-md-3 form-group"
 };
-var _hoisted_34 = ["disabled"];
-var _hoisted_35 = ["disabled"];
-var _hoisted_36 = {
-  key: 0,
-  "class": "spinner-border spinner-border-sm mr-1"
+
+var _hoisted_34 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Route", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_35 = {
+  key: 3,
+  "class": "col-lg-2 col-md-3 form-group"
 };
+
+var _hoisted_36 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Terminal", -1
+  /* HOISTED */
+  );
+});
+
 var _hoisted_37 = {
-  key: 1,
-  "class": "fas fa-search mr-1"
+  key: 4,
+  "class": "col-lg-2 col-md-3 form-group"
 };
 
 var _hoisted_38 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
-    "class": "report-note mb-0 mt-3"
-  }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
-    "class": "fas fa-info-circle mr-1"
-  }), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Booking dates are used. Only confirmed, non-cancelled tickets appear. Quota savings are included in ticket discount, not added again. When a card and another ticket discount were combined, their separate cash values were not stored; points used remain available.")], -1
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Booked by", -1
   /* HOISTED */
   );
 });
 
 var _hoisted_39 = {
+  key: 5,
+  "class": "col-lg-2 col-md-3 form-group"
+};
+
+var _hoisted_40 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Bus class", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_41 = {
+  key: 6,
+  "class": "col-lg-3 col-md-6 form-group"
+};
+
+var _hoisted_42 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
+    "class": "d-block"
+  }, "History", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_43 = {
+  "class": "history-toggle"
+};
+var _hoisted_44 = {
+  "class": "col-12 d-flex justify-content-end report-actions"
+};
+var _hoisted_45 = ["disabled"];
+var _hoisted_46 = ["disabled"];
+var _hoisted_47 = {
   key: 0,
+  "class": "spinner-border spinner-border-sm mr-1"
+};
+var _hoisted_48 = {
+  key: 1,
+  "class": "fas fa-search mr-1"
+};
+var _hoisted_49 = {
+  "class": "report-note mb-0 mt-3"
+};
+
+var _hoisted_50 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
+    "class": "fas fa-info-circle mr-1"
+  }, null, -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_51 = {
+  key: 0,
+  "class": "text-warning small mt-2 mb-0"
+};
+var _hoisted_52 = {
+  key: 1,
   "class": "alert alert-danger mt-3 mb-0",
   role: "alert"
 };
-var _hoisted_40 = {
-  key: 1,
+var _hoisted_53 = {
+  key: 2,
   "class": "report-results mt-4"
 };
-var _hoisted_41 = {
+var _hoisted_54 = {
   "class": "results-toolbar"
 };
-var _hoisted_42 = {
+var _hoisted_55 = {
   "class": "mb-1"
 };
-var _hoisted_43 = {
+var _hoisted_56 = {
   "class": "text-muted"
 };
 
-var _hoisted_44 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_57 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "badge badge-light"
   }, "50 rows per page", -1
@@ -99856,55 +100037,115 @@ var _hoisted_44 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_45 = {
+var _hoisted_58 = {
+  key: 0,
   "class": "report-summary"
 };
 
-var _hoisted_46 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_59 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Cards", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_60 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Expired", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_61 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Active", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_62 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "No expiry", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_63 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Removed", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_64 = {
+  key: 1,
+  "class": "report-summary"
+};
+
+var _hoisted_65 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Tickets", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_47 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_66 = {
+  key: 0
+};
+
+var _hoisted_67 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Removed tickets", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_68 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Gross fare", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_48 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_69 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Total savings", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_49 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_70 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Net sales", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_50 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_71 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Loyalty points used", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_51 = {
+var _hoisted_72 = {
+  key: 1
+};
+
+var _hoisted_73 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Recorded card savings", -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_74 = {
+  key: 2,
+  "class": "alert alert-warning rounded-0 mb-0"
+};
+var _hoisted_75 = {
   "class": "table-responsive"
 };
-var _hoisted_52 = {
+var _hoisted_76 = {
   "class": "table table-bordered table-hover table-sm mb-0"
 };
-var _hoisted_53 = {
+var _hoisted_77 = {
   key: 0
 };
-var _hoisted_54 = ["colspan"];
-var _hoisted_55 = {
+var _hoisted_78 = ["colspan"];
+var _hoisted_79 = {
   "class": "pagination-controls"
 };
-var _hoisted_56 = ["disabled"];
-var _hoisted_57 = ["disabled"];
+var _hoisted_80 = ["disabled"];
+var _hoisted_81 = ["disabled"];
 function render(_ctx, _cache, $props, $setup, $data, $options) {
   var _component_select2 = (0,vue__WEBPACK_IMPORTED_MODULE_0__.resolveComponent)("select2");
 
@@ -99948,19 +100189,23 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       return $options.closeReport && $options.closeReport.apply($options, arguments);
     })
   }, [_hoisted_18, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Close")])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_19, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
-    onSubmit: _cache[8] || (_cache[8] = (0,vue__WEBPACK_IMPORTED_MODULE_0__.withModifiers)(function ($event) {
+    onSubmit: _cache[13] || (_cache[13] = (0,vue__WEBPACK_IMPORTED_MODULE_0__.withModifiers)(function ($event) {
       return $options.runReport(1);
     }, ["prevent"]))
-  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_20, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_21, [_hoisted_22, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_20, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_21, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.isExpiry ? 'Expiry from' : $options.isCardDirectory ? 'Issued from' : 'Confirmed from'), 1
+  /* TEXT */
+  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     "onUpdate:modelValue": _cache[1] || (_cache[1] = function ($event) {
       return $data.filters.from = $event;
     }),
     type: "date",
     "class": "form-control",
-    required: ""
-  }, null, 512
-  /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.filters.from]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_23, [_hoisted_24, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+    disabled: $options.allTime
+  }, null, 8
+  /* PROPS */
+  , _hoisted_22), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.filters.from]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_23, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.isExpiry ? 'Expiry to' : $options.isCardDirectory ? 'Issued to' : 'Confirmed to') + " ", 1
+  /* TEXT */
+  ), _hoisted_24]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     "onUpdate:modelValue": _cache[2] || (_cache[2] = function ($event) {
       return $data.filters.to = $event;
     }),
@@ -99970,77 +100215,145 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   }, null, 512
   /* NEED_PATCH */
   ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.filters.to]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_25, [_hoisted_26, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
-    modelValue: $data.filters.route_id,
+    modelValue: $data.dateScope,
     "onUpdate:modelValue": _cache[3] || (_cache[3] = function ($event) {
+      return $data.dateScope = $event;
+    }),
+    options: $options.dateScopeOptions,
+    settings: $options.selectSettings('Date scope')
+  }, null, 8
+  /* PROPS */
+  , ["modelValue", "options", "settings"])]), !$options.isCardDirectory && !$options.isCardReport ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_27, [_hoisted_28, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
+    modelValue: $data.filters.source,
+    "onUpdate:modelValue": _cache[4] || (_cache[4] = function ($event) {
+      return $data.filters.source = $event;
+    }),
+    options: $options.sourceOptions,
+    settings: $options.selectSettings('All discounts')
+  }, null, 8
+  /* PROPS */
+  , ["modelValue", "options", "settings"])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_29, [_hoisted_30, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+    "onUpdate:modelValue": _cache[5] || (_cache[5] = function ($event) {
+      return $data.filters.cnic = $event;
+    }),
+    "class": "form-control",
+    placeholder: "13-digit CNIC",
+    inputmode: "numeric"
+  }, null, 512
+  /* NEED_PATCH */
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.filters.cnic, void 0, {
+    trim: true
+  }]])]), $options.isCardReport || $data.filters.source === 'discount_card' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_31, [_hoisted_32, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
+    modelValue: $data.filters.card_category_ids,
+    "onUpdate:modelValue": _cache[6] || (_cache[6] = function ($event) {
+      return $data.filters.card_category_ids = $event;
+    }),
+    options: $options.cardCategoryOptions,
+    settings: {
+      multiple: true,
+      width: '100%',
+      placeholder: 'All categories',
+      allowClear: true
+    }
+  }, null, 8
+  /* PROPS */
+  , ["modelValue", "options"])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), !$options.isCardDirectory ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_33, [_hoisted_34, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
+    modelValue: $data.filters.route_id,
+    "onUpdate:modelValue": _cache[7] || (_cache[7] = function ($event) {
       return $data.filters.route_id = $event;
     }),
     options: $options.routeOptions,
     settings: $options.selectSettings('All routes')
   }, null, 8
   /* PROPS */
-  , ["modelValue", "options", "settings"])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_27, [_hoisted_28, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
+  , ["modelValue", "options", "settings"])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), !$options.isCardDirectory ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_35, [_hoisted_36, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
     modelValue: $data.filters.terminal_id,
-    "onUpdate:modelValue": _cache[4] || (_cache[4] = function ($event) {
+    "onUpdate:modelValue": _cache[8] || (_cache[8] = function ($event) {
       return $data.filters.terminal_id = $event;
     }),
     options: $options.terminalOptions,
     settings: $options.selectSettings('All terminals')
   }, null, 8
   /* PROPS */
-  , ["modelValue", "options", "settings"])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_29, [_hoisted_30, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
+  , ["modelValue", "options", "settings"])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), !$options.isCardDirectory ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_37, [_hoisted_38, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
     modelValue: $data.filters.user_id,
-    "onUpdate:modelValue": _cache[5] || (_cache[5] = function ($event) {
+    "onUpdate:modelValue": _cache[9] || (_cache[9] = function ($event) {
       return $data.filters.user_id = $event;
     }),
     options: $options.userOptions,
     settings: $options.selectSettings('All users')
   }, null, 8
   /* PROPS */
-  , ["modelValue", "options", "settings"])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_31, [_hoisted_32, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
+  , ["modelValue", "options", "settings"])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), !$options.isCardDirectory ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_39, [_hoisted_40, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_select2, {
     modelValue: $data.filters.bus_class_id,
-    "onUpdate:modelValue": _cache[6] || (_cache[6] = function ($event) {
+    "onUpdate:modelValue": _cache[10] || (_cache[10] = function ($event) {
       return $data.filters.bus_class_id = $event;
     }),
     options: $options.classOptions,
     settings: $options.selectSettings('All classes')
   }, null, 8
   /* PROPS */
-  , ["modelValue", "options", "settings"])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_33, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , ["modelValue", "options", "settings"])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), !$options.isCardDirectory ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_41, [_hoisted_42, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_43, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+    "onUpdate:modelValue": _cache[11] || (_cache[11] = function ($event) {
+      return $data.filters.include_removed = $event;
+    }),
+    type: "checkbox"
+  }, null, 512
+  /* NEED_PATCH */
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelCheckbox, $data.filters.include_removed]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Include removed / cancelled tickets")])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_44, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     "class": "btn btn-light mr-2",
     type: "button",
     disabled: $data.loading,
-    onClick: _cache[7] || (_cache[7] = function () {
+    onClick: _cache[12] || (_cache[12] = function () {
       return $options.resetFilters && $options.resetFilters.apply($options, arguments);
     })
   }, "Reset", 8
   /* PROPS */
-  , _hoisted_34), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_45), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     "class": "btn btn-primary",
     type: "submit",
     disabled: $data.loading
-  }, [$data.loading ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_36)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("i", _hoisted_37)), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.loading ? 'Loading...' : 'View Report'), 1
+  }, [$data.loading ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_47)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("i", _hoisted_48)), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.loading ? 'Loading...' : 'View Report'), 1
   /* TEXT */
   )], 8
   /* PROPS */
-  , _hoisted_35)])])], 32
+  , _hoisted_46)])])], 32
   /* HYDRATE_EVENTS */
-  ), _hoisted_38, $data.error ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_39, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.error), 1
+  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_49, [_hoisted_50, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.isExpiry ? 'Expiry dates are used. Removed cards remain visible and are labelled.' : $options.isCardDirectory ? 'Card issue dates are used. Cards without an expiry date remain in this register.' : 'Confirmation dates include both ends of the range. Active booked tickets appear by default; include removed tickets to audit cancellations or moves. Quota savings are included in ticket discount. New card bookings record the exact category and amount; older tickets may show an inferred current category or an unattributed legacy card.'), 1
   /* TEXT */
-  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.hasRun ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_40, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_41, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", _hoisted_42, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.currentReport.name), 1
+  )]), $data.filters.card_category_ids.length && ($options.isCardReport || $data.filters.source === 'discount_card') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_51, "A category selection cannot include older card tickets whose category is unknown. Clear the category filter to see every card ticket.")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.error ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_52, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.error), 1
   /* TEXT */
-  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", _hoisted_43, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.from) + " to " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.to) + " · Page " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.page), 1
+  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.hasRun ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_53, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_54, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", _hoisted_55, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.currentReport.name), 1
   /* TEXT */
-  )]), _hoisted_44]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_45, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_46, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.seats)), 1
+  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", _hoisted_56, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.from || 'First record') + " to " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.to) + " · Page " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.page), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_47, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.money($data.results.summary.gross_fare)), 1
+  )]), _hoisted_57]), $options.isCardDirectory ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_58, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_59, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.cards)), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_48, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.money($options.totalSavings($data.results.summary))), 1
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_60, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.expired)), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_49, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.money($data.results.summary.net_sales)), 1
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_61, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.active)), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_50, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.loyalty_points)), 1
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_62, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.no_expiry)), 1
   /* TEXT */
-  )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_51, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("table", _hoisted_52, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("thead", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tr", null, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($options.columns, function (column) {
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_63, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.removed)), 1
+  /* TEXT */
+  )])])) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_64, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_65, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.seats)), 1
+  /* TEXT */
+  )]), $data.filters.include_removed ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_66, [_hoisted_67, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.removed_tickets)), 1
+  /* TEXT */
+  )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_68, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.money($data.results.summary.gross_fare)), 1
+  /* TEXT */
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_69, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.money($options.totalSavings($data.results.summary))), 1
+  /* TEXT */
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_70, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.money($data.results.summary.net_sales)), 1
+  /* TEXT */
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, [_hoisted_71, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.summary.loyalty_points)), 1
+  /* TEXT */
+  )]), $options.isCardReport || $data.filters.source === 'discount_card' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_72, [_hoisted_73, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.money($data.results.summary.recorded_card_savings)), 1
+  /* TEXT */
+  )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])), !$options.isCardDirectory && $data.results.unattributed_card_tickets ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_74, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.number($data.results.unattributed_card_tickets)) + " older card ticket(s) have no reliable category match. They remain in all-card totals, but cannot be assigned to Gold or another category with certainty.", 1
+  /* TEXT */
+  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_75, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("table", _hoisted_76, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("thead", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tr", null, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($options.columns, function (column) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("th", {
       key: column.key,
       "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(column.numeric ? 'text-right' : '')
@@ -100051,7 +100364,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   /* KEYED_FRAGMENT */
   ))])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tbody", null, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.results.rows, function (row, index) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("tr", {
-      key: $data.selected === 'tickets' ? row.id : index
+      key: $options.isDetail || $options.isCardDirectory ? row.id : index
     }, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($options.columns, function (column) {
       return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("td", {
         key: column.key,
@@ -100064,32 +100377,32 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     ))]);
   }), 128
   /* KEYED_FRAGMENT */
-  )), !$data.results.rows.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("tr", _hoisted_53, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", {
+  )), !$data.results.rows.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("tr", _hoisted_77, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", {
     colspan: $options.columns.length,
     "class": "text-center text-muted py-5"
-  }, "No matching confirmed tickets for these filters.", 8
-  /* PROPS */
-  , _hoisted_54)])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_55, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, "No matching " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.isCardDirectory ? 'cards' : 'confirmed tickets') + " for these filters.", 9
+  /* TEXT, PROPS */
+  , _hoisted_78)])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_79, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-outline-primary btn-sm",
     disabled: $data.loading || $data.results.page <= 1,
-    onClick: _cache[9] || (_cache[9] = function ($event) {
+    onClick: _cache[14] || (_cache[14] = function ($event) {
       return $options.runReport($data.results.page - 1);
     })
   }, "Previous", 8
   /* PROPS */
-  , _hoisted_56), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "Page " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.page), 1
+  , _hoisted_80), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "Page " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.results.page), 1
   /* TEXT */
   ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-outline-primary btn-sm",
     disabled: $data.loading || !$data.results.has_more,
-    onClick: _cache[10] || (_cache[10] = function ($event) {
+    onClick: _cache[15] || (_cache[15] = function ($event) {
       return $options.runReport($data.results.page + 1);
     })
   }, "Next", 8
   /* PROPS */
-  , _hoisted_57)])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]);
+  , _hoisted_81)])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]);
 }
 
 /***/ }),
@@ -179054,7 +179367,7 @@ __webpack_require__.r(__webpack_exports__);
 
 var ___CSS_LOADER_EXPORT___ = _node_modules_css_loader_dist_runtime_api_js__WEBPACK_IMPORTED_MODULE_0___default()(function(i){return i[1]});
 // Module
-___CSS_LOADER_EXPORT___.push([module.id, "\n.booking-discount-reports[data-v-0c65eae0] { --ink: #263b70; --accent: #6777ef;\n}\n.report-directory[data-v-0c65eae0], .report-panel[data-v-0c65eae0] { border: 0; border-radius: 12px; box-shadow: 0 5px 22px rgba(31,45,61,.08); overflow: hidden;\n}\n.report-heading[data-v-0c65eae0] { min-height: 84px; padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px;\n}\n.report-heading h4[data-v-0c65eae0] { color: var(--ink);\n}\n.report-count[data-v-0c65eae0] { color: var(--accent); background: #eef0ff; border-radius: 20px; padding: 7px 13px; white-space: nowrap; font-size: 12px; font-weight: 700;\n}\n.report-link[data-v-0c65eae0] { display: flex; align-items: center; width: 100%; min-height: 82px; padding: 14px; color: #3d4655; text-align: left; border: 1px solid #edf0f5; border-radius: 10px; background: #fff; cursor: pointer; transition: .2s ease;\n}\n.report-link[data-v-0c65eae0]:hover, .report-link.active[data-v-0c65eae0] { color: var(--accent); border-color: #cbd1ff; background: #f8f9ff; transform: translateY(-2px); box-shadow: 0 6px 16px rgba(103,119,239,.13);\n}\n.report-number[data-v-0c65eae0] { align-self: flex-start; color: #a3a9b5; font-size: 11px; margin-right: 8px;\n}\n.report-icon[data-v-0c65eae0] { display: grid; place-items: center; flex: 0 0 42px; height: 42px; margin-right: 12px; border-radius: 10px; color: var(--accent); background: #eef0ff; font-size: 17px;\n}\n.report-description[data-v-0c65eae0] { flex: 1;\n}\n.report-description strong[data-v-0c65eae0], .report-description small[data-v-0c65eae0] { display: block;\n}\n.report-description strong[data-v-0c65eae0] { font-size: 14px; margin-bottom: 3px;\n}\n.report-description small[data-v-0c65eae0] { color: #8b93a1; line-height: 1.35;\n}\n.report-arrow[data-v-0c65eae0] { margin-left: 8px; color: #c3c8d1; font-size: 11px;\n}\n.report-actions .btn[data-v-0c65eae0] { min-height: 40px;\n}\n.report-note[data-v-0c65eae0] { color: #58677d; background: #f5f7fc; border-left: 3px solid var(--accent); border-radius: 4px; padding: 10px 13px; font-size: 13px;\n}\n.report-results[data-v-0c65eae0] { border: 1px solid #e9ebf1; border-radius: 10px; overflow: hidden;\n}\n.results-toolbar[data-v-0c65eae0] { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; background: #f8f9fc;\n}\n.report-summary[data-v-0c65eae0] { display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 18px; background: #eef1f7; border-top: 1px solid #e2e7ef; border-bottom: 1px solid #e2e7ef;\n}\n.report-summary > div[data-v-0c65eae0] { min-width: 135px; padding-right: 18px; border-right: 1px solid #d4dae5;\n}\n.report-summary small[data-v-0c65eae0], .report-summary strong[data-v-0c65eae0] { display: block;\n}\n.report-summary small[data-v-0c65eae0] { color: #7d8797; text-transform: uppercase; font-size: 11px;\n}\n.report-summary strong[data-v-0c65eae0] { color: var(--ink); font-size: 15px;\n}\n.report-results thead th[data-v-0c65eae0] { white-space: nowrap; color: #fff; background: var(--ink); border-color: #405482; padding: 10px 8px; font-size: 12px;\n}\n.report-results tbody td[data-v-0c65eae0] { padding: 9px 8px; vertical-align: middle; white-space: nowrap;\n}\n.pagination-controls[data-v-0c65eae0] { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 13px 18px;\n}\n[data-v-0c65eae0] .select2-container { width: 100% !important;\n}\n[data-v-0c65eae0] .select2-selection--single { min-height: 42px; border-color: #e4e6ef;\n}\n[data-v-0c65eae0] .select2-selection__rendered { line-height: 40px;\n}\n[data-v-0c65eae0] .select2-selection__arrow { height: 40px;\n}\n@media (max-width: 767px) {\n.report-heading[data-v-0c65eae0], .results-toolbar[data-v-0c65eae0] { align-items: flex-start; flex-direction: column;\n}\n}\n", ""]);
+___CSS_LOADER_EXPORT___.push([module.id, "\n.booking-discount-reports[data-v-0c65eae0] { --ink: #263b70; --accent: #6777ef;\n}\n.report-directory[data-v-0c65eae0], .report-panel[data-v-0c65eae0] { border: 0; border-radius: 12px; box-shadow: 0 5px 22px rgba(31,45,61,.08); overflow: hidden;\n}\n.report-heading[data-v-0c65eae0] { min-height: 84px; padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px;\n}\n.report-heading h4[data-v-0c65eae0] { color: var(--ink);\n}\n.report-count[data-v-0c65eae0] { color: var(--accent); background: #eef0ff; border-radius: 20px; padding: 7px 13px; white-space: nowrap; font-size: 12px; font-weight: 700;\n}\n.report-link[data-v-0c65eae0] { display: flex; align-items: center; width: 100%; min-height: 82px; padding: 14px; color: #3d4655; text-align: left; border: 1px solid #edf0f5; border-radius: 10px; background: #fff; cursor: pointer; transition: .2s ease;\n}\n.report-link[data-v-0c65eae0]:hover, .report-link.active[data-v-0c65eae0] { color: var(--accent); border-color: #cbd1ff; background: #f8f9ff; transform: translateY(-2px); box-shadow: 0 6px 16px rgba(103,119,239,.13);\n}\n.report-number[data-v-0c65eae0] { align-self: flex-start; color: #a3a9b5; font-size: 11px; margin-right: 8px;\n}\n.report-icon[data-v-0c65eae0] { display: grid; place-items: center; flex: 0 0 42px; height: 42px; margin-right: 12px; border-radius: 10px; color: var(--accent); background: #eef0ff; font-size: 17px;\n}\n.report-description[data-v-0c65eae0] { flex: 1;\n}\n.report-description strong[data-v-0c65eae0], .report-description small[data-v-0c65eae0] { display: block;\n}\n.report-description strong[data-v-0c65eae0] { font-size: 14px; margin-bottom: 3px;\n}\n.report-description small[data-v-0c65eae0] { color: #8b93a1; line-height: 1.35;\n}\n.report-arrow[data-v-0c65eae0] { margin-left: 8px; color: #c3c8d1; font-size: 11px;\n}\n.report-actions .btn[data-v-0c65eae0] { min-height: 40px;\n}\n.history-toggle[data-v-0c65eae0] { display: flex; align-items: center; gap: 8px; min-height: 42px; margin: 0; padding: 8px 10px; border: 1px solid #e4e6ef; border-radius: 5px; font-weight: 400; font-size: 13px;\n}\n.history-toggle input[data-v-0c65eae0] { margin: 0;\n}\n.report-note[data-v-0c65eae0] { color: #58677d; background: #f5f7fc; border-left: 3px solid var(--accent); border-radius: 4px; padding: 10px 13px; font-size: 13px;\n}\n.report-results[data-v-0c65eae0] { border: 1px solid #e9ebf1; border-radius: 10px; overflow: hidden;\n}\n.results-toolbar[data-v-0c65eae0] { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; background: #f8f9fc;\n}\n.report-summary[data-v-0c65eae0] { display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 18px; background: #eef1f7; border-top: 1px solid #e2e7ef; border-bottom: 1px solid #e2e7ef;\n}\n.report-summary > div[data-v-0c65eae0] { min-width: 135px; padding-right: 18px; border-right: 1px solid #d4dae5;\n}\n.report-summary small[data-v-0c65eae0], .report-summary strong[data-v-0c65eae0] { display: block;\n}\n.report-summary small[data-v-0c65eae0] { color: #7d8797; text-transform: uppercase; font-size: 11px;\n}\n.report-summary strong[data-v-0c65eae0] { color: var(--ink); font-size: 15px;\n}\n.report-results thead th[data-v-0c65eae0] { white-space: nowrap; color: #fff; background: var(--ink); border-color: #405482; padding: 10px 8px; font-size: 12px;\n}\n.report-results tbody td[data-v-0c65eae0] { padding: 9px 8px; vertical-align: middle; white-space: nowrap;\n}\n.pagination-controls[data-v-0c65eae0] { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 13px 18px;\n}\n[data-v-0c65eae0] .select2-container { width: 100% !important;\n}\n[data-v-0c65eae0] .select2-selection--single { min-height: 42px; border-color: #e4e6ef;\n}\n[data-v-0c65eae0] .select2-selection__rendered { line-height: 40px;\n}\n[data-v-0c65eae0] .select2-selection__arrow { height: 40px;\n}\n@media (max-width: 767px) {\n.report-heading[data-v-0c65eae0], .results-toolbar[data-v-0c65eae0] { align-items: flex-start; flex-direction: column;\n}\n}\n", ""]);
 // Exports
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (___CSS_LOADER_EXPORT___);
 
