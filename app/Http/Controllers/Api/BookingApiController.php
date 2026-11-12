@@ -124,7 +124,16 @@ class BookingApiController extends Controller
             $terminalId = Auth::user()->terminal_id;
 
             // Data
-            $data = Ticket::where(['company_id' => $companyId, "terminal_id" => $terminalId, "invoice_id" => $request->invoice_id])->get(["invoice_id", "departure_city_id", "destination_city_id", "date", "type", "created_at"]);
+            $data = Ticket::where(['company_id' => $companyId, 'invoice_id' => $request->invoice_id])
+                ->where(function ($query) use ($companyId, $terminalId) {
+                    $query->where('terminal_id', $terminalId);
+                    // Website invoices remain readable after checkout assigns the 1Link terminal.
+                    // Invoice ownership is retained even when ticket attribution changes.
+                    if ((int) Auth::id() === 36) {
+                        $query->orWhereIn('invoice_id', Invoice::select('id')
+                            ->where('company_id', $companyId)->where('added_by', Auth::id()));
+                    }
+                })->get(['invoice_id', 'departure_city_id', 'destination_city_id', 'date', 'type', 'created_at']);
 
             if ($data->count() > 0) {
                 return new SuccessResource($data);
@@ -676,36 +685,46 @@ class BookingApiController extends Controller
             return response()->json(["Error" => "You have not authorized for this url"], 403);
         }
 
-        // this is only for change ticket from online web to one link if payment proccess complete with bank alflah in our website.
+        // Route a website reservation to the payment provider before its gateway handoff.
         $validator = Validator::make($request->all(), [
-            'invoice_id' => 'required',
-            'secure_flag' => 'required',
+            'invoice_id' => 'required|integer',
+            'secure_flag' => 'required|in:1,2',
         ]);
 
         // if validation fails
         if ($validator->fails()) {
             return new ValidationResource($validator->errors());
         }
-        if ($request->secure_flag == 1) {
-            $onelink = User::with("terminal")->find(88);
-            Ticket::where("invoice_id", $request->invoice_id)->update([
-                "added_by" => $onelink->id,
-                "updated_by" => $onelink->id,
-                "terminal_id" => $onelink->terminal_id,
-                "terminal_name" => $onelink->terminal->name,
+        return DB::transaction(function () use ($request) {
+            $companyId = Auth::user()->company_id;
+            $invoice = Invoice::where('company_id', $companyId)->where('added_by', Auth::id())
+                ->whereKey($request->invoice_id)->lockForUpdate()->first();
+            if (!$invoice) {
+                return response()->json(['Error' => 'Website reservation not found.'], 404);
+            }
+            $tickets = Ticket::where('company_id', $companyId)->where('invoice_id', $invoice->id)
+                ->lockForUpdate()->get();
+            if ($tickets->isEmpty() || $tickets->contains(function ($ticket) {
+                return !in_array($ticket->type, ['advance booking', 'reserved', 'pending booking'], true);
+            })) {
+                return response()->json(['Error' => 'Only pending reservations can change payment terminal.'], 409);
+            }
+            $provider = User::with('terminal')->where('company_id', $companyId)
+                ->find((int) $request->secure_flag === 1 ? 88 : 36);
+            if (!$provider || !$provider->terminal || (int) $provider->terminal->company_id !== (int) $companyId) {
+                return response()->json(['Error' => 'Payment terminal unavailable.'], 503);
+            }
+            Ticket::whereIn('id', $tickets->modelKeys())->update([
+                'added_by' => $provider->id,
+                'updated_by' => $provider->id,
+                'terminal_id' => $provider->terminal_id,
+                'terminal_name' => $provider->terminal->name,
+                'online_terminal' => $provider->terminal->is_online_terminal,
             ]);
-            return response()->json(["Success" => "Terminal data updated"]);
-        }
-        if ($request->secure_flag == 2) {
-            $onlineweb = User::with("terminal")->find(36);
-            Ticket::where("invoice_id", $request->invoice_id)->update([
-                "added_by" => $onlineweb->id,
-                "updated_by" => $onlineweb->id,
-                "terminal_id" => $onlineweb->terminal_id,
-                "terminal_name" => $onlineweb->terminal->name,
-            ]);
-            return response()->json(["Success" => "Terminal data updated"]);
-        }
+            // Preserve the creating website account for ownership checks and resume.
+            $invoice->update(['terminal_id' => $provider->terminal_id]);
+            return response()->json(['Success' => 'Terminal data updated']);
+        });
     }
     public function bookSeat(Request $request)
     {
