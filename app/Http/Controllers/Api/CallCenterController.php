@@ -254,9 +254,8 @@ class CallCenterController extends Controller
         $agents = User::with(['role', 'company'])->where('company_id', $call->company_id)->where('hide', 0)->orderBy('name')->get()
             ->filter(function ($agent) use ($call) {
                 if (!Scope::allows($agent, 'call-center-view-complaints')) { return false; }
-                $recipient = Request::create('/');
-                $recipient->setUserResolver(function () use ($agent) { return $agent; });
-                return Scope::callsWithinBoundaries($recipient)->whereKey($call->id)->exists();
+                return (int) $agent->terminal_id === (int) $call->terminal_id
+                    || Scope::allows($agent, 'call-center-all-terminals');
             })->map(function ($agent) { return $agent->only(['id', 'name']); })->values();
         return $this->response($agents);
     }
@@ -613,7 +612,7 @@ class CallCenterController extends Controller
             if (!$agent || !Scope::allows($agent, 'call-center') || ((int) $agent->terminal_id !== (int) $terminal && !Scope::allows($agent, 'call-center-all-terminals'))) {
                 throw ValidationException::withMessages(['assigned_to' => 'Choose an agent with access to this terminal.']);
             }
-            if (!empty($merged['ticket_id'])) {
+            if (!empty($merged['ticket_id']) && $merged['category'] !== 'C') {
                 $assigneeRequest = Request::create('/');
                 $assigneeRequest->setUserResolver(function () use ($agent) { return $agent; });
                 if (!Scope::tickets($assigneeRequest)->where('tickets.id', $merged['ticket_id'])->exists()) {

@@ -66,6 +66,10 @@ class CallCenterScope
         if ($terminal !== null) { $query->where('terminal_id', $terminal); }
         $query->where(function ($q) use ($request) {
             $q->whereNull('ticket_id')->orWhereIn('ticket_id', self::tickets($request, false)->select('tickets.id'));
+            // Assignment delegates access to this complaint, not to the linked booking or route.
+            $q->orWhere(function ($assigned) use ($request) {
+                $assigned->where('category', 'C')->where('assigned_to', $request->user()->id);
+            });
         });
         return $query;
     }
