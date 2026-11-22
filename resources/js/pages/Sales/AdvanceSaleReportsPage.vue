@@ -471,22 +471,25 @@ export default {
             this.filters.refund = resFetchData.data.refund;
             this.filters.counterExpenses = resFetchData.data.counterExpenses;
         } else {
+            const responseData = (resFetchData && resFetchData.data) || {};
+            const firstError = responseData.errors && Object.values(responseData.errors).flat()[0];
+            const message = responseData.message || firstError || "The report could not be loaded. Please try again.";
+            const status = resFetchData && resFetchData.status ? ` (HTTP ${resFetchData.status})` : "";
+            const reference = responseData.reference ? `\nError reference: ${responseData.reference}` : "";
             swal({
-                title: "Error",
-                text: "Something went wrong while fetching records.",
-                icon: "error",
-                timer: 2000
+                title: "Unable to load advance sales",
+                text: `${message}${status}${reference}`,
+                icon: "error"
             });
         }
 
     } catch (error) {
-        console.log("Sales filter error:", error);
+        console.error("Advance sales filter error:", error);
 
         swal({
-            title: "Error",
-            text: "Server error. Please check logs.",
-            icon: "error",
-            timer: 2000
+            title: "Unable to load advance sales",
+            text: error && error.message ? error.message : "Unexpected error while loading the report.",
+            icon: "error"
         });
 
     } finally {

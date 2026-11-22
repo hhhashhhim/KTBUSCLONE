@@ -31126,7 +31126,7 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
       var _this3 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee3() {
-        var resFetchData;
+        var resFetchData, responseData, firstError, message, status, reference;
         return _regeneratorRuntime().wrap(function _callee3$(_context3) {
           while (1) {
             switch (_context3.prev = _context3.next) {
@@ -31176,11 +31176,15 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
                   _this3.filters.refund = resFetchData.data.refund;
                   _this3.filters.counterExpenses = resFetchData.data.counterExpenses;
                 } else {
+                  responseData = resFetchData && resFetchData.data || {};
+                  firstError = responseData.errors && Object.values(responseData.errors).flat()[0];
+                  message = responseData.message || firstError || "The report could not be loaded. Please try again.";
+                  status = resFetchData && resFetchData.status ? " (HTTP ".concat(resFetchData.status, ")") : "";
+                  reference = responseData.reference ? "\nError reference: ".concat(responseData.reference) : "";
                   swal({
-                    title: "Error",
-                    text: "Something went wrong while fetching records.",
-                    icon: "error",
-                    timer: 2000
+                    title: "Unable to load advance sales",
+                    text: "".concat(message).concat(status).concat(reference),
+                    icon: "error"
                   });
                 }
 
@@ -31190,12 +31194,11 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
               case 17:
                 _context3.prev = 17;
                 _context3.t0 = _context3["catch"](10);
-                console.log("Sales filter error:", _context3.t0);
+                console.error("Advance sales filter error:", _context3.t0);
                 swal({
-                  title: "Error",
-                  text: "Server error. Please check logs.",
-                  icon: "error",
-                  timer: 2000
+                  title: "Unable to load advance sales",
+                  text: _context3.t0 && _context3.t0.message ? _context3.t0.message : "Unexpected error while loading the report.",
+                  icon: "error"
                 });
 
               case 21:
