@@ -10,7 +10,7 @@ use App\Models\Route\RouteFare;
 use App\Models\ActivityLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use App\Jobs\UpdateSchedulesTime;
+use App\Services\FareScheduleTimeService;
 use Illuminate\Support\Facades\Log;
 
 class FareTableController extends Controller
@@ -62,13 +62,13 @@ class FareTableController extends Controller
                 $q->where("hide",'=',0);
             })
             ->with("city_from:id,name","city_to:id,name","class:id,name")->where(["company_id"=>Auth::user()->company_id])
-            ->when($request->class,function($q) use ($request){
+            ->when($request->class && $request->class != '0',function($q) use ($request){
                 $q->where("fare_class",$request->class);
             })
-            ->when($request->fromCity,function($q) use ($request){
+            ->when($request->fromCity && $request->fromCity != '0',function($q) use ($request){
                 $q->where("from_city_id",$request->fromCity);
             })
-            ->when($request->toCity,function($q) use ($request){
+            ->when($request->toCity && $request->toCity != '0',function($q) use ($request){
                 $q->where("to_city_id",$request->toCity);
             })
             ->where("hide",$request->hide)
@@ -191,44 +191,108 @@ class FareTableController extends Controller
         {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
-        try {
-            DB::beginTransaction();
+        $validated = $request->validate([
+            'mydata' => 'required|array|min:1',
+            'mydata.*.id' => 'required|integer|min:1|distinct',
+            'mydata.*.fare' => 'required|numeric|min:0',
+            'mydata.*.time_difference' => ['required', 'regex:/^\d{1,2}:[0-5]\d$/'],
+            'mydata.*.distance_in_km' => 'nullable|integer|min:0',
+            'mydata.*.hide' => 'required|boolean',
+            'mydata.*.reverse' => 'nullable|boolean',
+        ]);
 
-            foreach ($request->mydata as $single) {
-                FareTable::where(['from_city_id' => $single['from_city_id'], 'to_city_id' => $single['to_city_id'], 'fare_class' => $single['fare_class'], 'company_id' => Auth::user()->company_id])->update([
-                    'fare' => $single['fare'],
-                    'time_difference' => $single['time_difference'],
-                    'distance_in_km' => $single['distance_in_km'],
-                    'hide' => $single['hide'],
-                    'updated_by' => Auth::user()->id,
-                ]);
-                if (isset($single['reverse']) && $single['reverse'] == true) {
-                    FareTable::where(['from_city_id' => $single['to_city_id'], 'to_city_id' => $single['from_city_id'], 'fare_class' => $single['fare_class'], 'company_id' => Auth::user()->company_id])->update([
+        try {
+            $result = DB::transaction(function () use ($validated, $request) {
+                $companyId = Auth::user()->company_id;
+                $ids = array_column($validated['mydata'], 'id');
+                $fares = FareTable::where('company_id', $companyId)
+                    ->whereIn('id', $ids)->lockForUpdate()->get()->keyBy('id');
+                if ($fares->count() !== count($ids)) {
+                    throw new \InvalidArgumentException('One or more fare rows no longer exist. Refresh the fare table and try again.');
+                }
+
+                $changedTimes = [];
+                $pairTimes = [];
+                foreach ($validated['mydata'] as $single) {
+                    $fare = $fares->get($single['id']);
+                    $pair = $fare->from_city_id . ':' . $fare->to_city_id;
+                    if (isset($pairTimes[$pair]) && $pairTimes[$pair] !== $single['time_difference']) {
+                        throw new \InvalidArgumentException('The same city pair has conflicting travel times. Use one travel time for all fare classes.');
+                    }
+                    if ($fare->time_difference !== $single['time_difference']) {
+                        $pairTimes[$pair] = $single['time_difference'];
+                    }
+                    $values = [
                         'fare' => $single['fare'],
                         'time_difference' => $single['time_difference'],
-                        'distance_in_km' => $single['distance_in_km'],
+                        'distance_in_km' => $single['distance_in_km'] ?? null,
                         'hide' => $single['hide'],
-                        'updated_by' => Auth::user()->id,
-                    ]);
+                        'updated_by' => Auth::id(),
+                    ];
+                    $this->saveFareRow($fare, $values, $changedTimes);
+                    if (!empty($single['reverse'])) {
+                        $reverse = FareTable::where('company_id', $companyId)
+                            ->where('from_city_id', $fare->to_city_id)
+                            ->where('to_city_id', $fare->from_city_id)
+                            ->where('fare_class', $fare->fare_class)
+                            ->lockForUpdate()->first();
+                        if ($reverse) {
+                            $reversePair = $fare->to_city_id . ':' . $fare->from_city_id;
+                            if (isset($pairTimes[$reversePair]) && $pairTimes[$reversePair] !== $single['time_difference']) {
+                                throw new \InvalidArgumentException('The reverse city pair has conflicting travel times.');
+                            }
+                            if ($reverse->time_difference !== $single['time_difference']) {
+                                $pairTimes[$reversePair] = $single['time_difference'];
+                            }
+                            $this->saveFareRow($reverse, $values, $changedTimes);
+                        }
+                    }
                 }
-            }
-                
+
+                // Travel time belongs to the city leg, not the fare class: a dated
+                // schedule has only one departure time for each city on its route.
+                foreach ($pairTimes as $pair => $time) {
+                    [$fromCity, $toCity] = array_map('intval', explode(':', $pair));
+                    $otherClasses = FareTable::where('company_id', $companyId)
+                        ->where('from_city_id', $fromCity)->where('to_city_id', $toCity)
+                        ->lockForUpdate()->get();
+                    foreach ($otherClasses as $otherFare) {
+                        if ($otherFare->time_difference !== $time) {
+                            $this->saveFareRow($otherFare, [
+                                'time_difference' => $time,
+                                'updated_by' => Auth::id(),
+                            ], $changedTimes);
+                        }
+                    }
+                }
+
+                $updatedDepartures = app(FareScheduleTimeService::class)->applyChanges($companyId, $changedTimes);
                 ActivityLog::create([
                     "activity_by" => Auth::user()->id,
-                    "message" => Auth::user()->name." | updated fare table multiple ",
+                    "message" => Auth::user()->name." | updated ".count($validated['mydata'])." fare table row(s)",
                     "requested_host" => $request->ip(),
-                    "company_id" => Auth::user()->company_id
+                    "company_id" => $companyId
                 ]);
-                DB::commit();
-                return response()->json([
-                    'message' => 'Updated Successfully',
-                ], 200);
+                return ['message' => 'Fare table saved successfully.', 'updated_departures' => $updatedDepartures];
+            }, 3);
 
-            } catch (\Exception $e) {
-                DB::rollBack();
-                Log::error('Database transaction error: ' . $e->getMessage());
-                return response()->json(["errors" => ["Error" => ['An error occurred during the database transaction.']]], 422);
-            }
+            return response()->json($result);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['errors' => ['fare' => [$e->getMessage()]]], 422);
+        } catch (\Throwable $e) {
+            Log::error('Fare table update failed', ['exception' => $e]);
+            return response()->json(['errors' => ['fare' => ['The fare table could not be saved. Please try again or contact support.']]], 500);
+        }
+    }
+
+    private function saveFareRow(FareTable $fare, array $values, array &$changedTimes): void
+    {
+        $oldTime = $fare->time_difference;
+        $fare->fill($values);
+        $fare->save();
+        if ($oldTime !== $fare->time_difference) {
+            $changedTimes[$fare->id] = [$oldTime, $fare->time_difference];
+        }
     }
 
     // public function updateScheduleTimes(Request $request)
