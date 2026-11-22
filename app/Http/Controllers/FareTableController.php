@@ -210,7 +210,6 @@ class FareTableController extends Controller
                     throw new \InvalidArgumentException('One or more fare rows no longer exist. Refresh the fare table and try again.');
                 }
 
-                $changedTimes = [];
                 $pairTimes = [];
                 foreach ($validated['mydata'] as $single) {
                     $fare = $fares->get($single['id']);
@@ -228,7 +227,7 @@ class FareTableController extends Controller
                         'hide' => $single['hide'],
                         'updated_by' => Auth::id(),
                     ];
-                    $this->saveFareRow($fare, $values, $changedTimes);
+                    $this->saveFareRow($fare, $values);
                     if (!empty($single['reverse'])) {
                         $reverse = FareTable::where('company_id', $companyId)
                             ->where('from_city_id', $fare->to_city_id)
@@ -243,7 +242,7 @@ class FareTableController extends Controller
                             if ($reverse->time_difference !== $single['time_difference']) {
                                 $pairTimes[$reversePair] = $single['time_difference'];
                             }
-                            $this->saveFareRow($reverse, $values, $changedTimes);
+                            $this->saveFareRow($reverse, $values);
                         }
                     }
                 }
@@ -260,22 +259,20 @@ class FareTableController extends Controller
                             $this->saveFareRow($otherFare, [
                                 'time_difference' => $time,
                                 'updated_by' => Auth::id(),
-                            ], $changedTimes);
+                            ]);
                         }
                     }
                 }
 
-                // Temporarily keep fare edits separate from existing dated trips.
-                // Updating every future schedule detail and ticket during a fare
-                // save is unsafe until production trip/ticket mismatches are audited.
-                $updatedDepartures = 0;
+                // A fare-table save changes fare configuration only. Existing dated
+                // departures and their booked tickets must retain their own times.
                 ActivityLog::create([
                     "activity_by" => Auth::user()->id,
                     "message" => Auth::user()->name." | updated ".count($validated['mydata'])." fare table row(s)",
                     "requested_host" => $request->ip(),
                     "company_id" => $companyId
                 ]);
-                return ['message' => 'Fare table saved. Existing departures and tickets were not changed.', 'updated_departures' => $updatedDepartures];
+                return ['message' => 'Fare table saved. Existing departures and tickets were not changed.', 'updated_departures' => 0];
             }, 3);
 
             return response()->json($result);
@@ -287,14 +284,10 @@ class FareTableController extends Controller
         }
     }
 
-    private function saveFareRow(FareTable $fare, array $values, array &$changedTimes): void
+    private function saveFareRow(FareTable $fare, array $values): void
     {
-        $oldTime = $fare->time_difference;
         $fare->fill($values);
         $fare->save();
-        if ($oldTime !== $fare->time_difference) {
-            $changedTimes[$fare->id] = [$oldTime, $fare->time_difference];
-        }
     }
 
     // public function updateScheduleTimes(Request $request)

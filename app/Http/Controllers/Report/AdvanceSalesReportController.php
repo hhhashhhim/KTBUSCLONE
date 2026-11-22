@@ -10,6 +10,7 @@ use App\Models\Schedule\Schedule;
 use App\Models\Terminal;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\AdvanceSalesDepartureTime;
 use App\Support\ReportFilterScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -133,7 +134,7 @@ class AdvanceSalesReportController extends Controller
             ->get();
 
         $tickets->transform(function ($single) {
-            $single->schedule_date_time = date('Y-m-d H:i:s', strtotime($single->schedule_date . ' ' . $single->schedule_time_exact));
+            $single->schedule_date_time = AdvanceSalesDepartureTime::forTicket($single);
             return $single;
         });
 
@@ -267,7 +268,7 @@ class AdvanceSalesReportController extends Controller
             ->get();
 
         $tickets->transform(function ($single) {
-            $single->schedule_date_time = date('Y-m-d H:i:s', strtotime($single->schedule_date . ' ' . $single->schedule_time_exact));
+            $single->schedule_date_time = AdvanceSalesDepartureTime::forTicket($single);
             return $single;
         });
 
@@ -347,8 +348,8 @@ class AdvanceSalesReportController extends Controller
                     'user' => $ticket->updated_name?->name ?? 'N/A',
                     'sales' => $sales,
                     'discount' => $discount,
-                    'date' => date("Y-m-d", strtotime($ticket->schedule_date_time)),
-                    'time' => date("h:i A", strtotime($ticket->schedule_date_time)),
+                    'date' => $ticket->schedule_date_time ? date("Y-m-d", strtotime($ticket->schedule_date_time)) : 'N/A',
+                    'time' => $ticket->schedule_date_time ? date("h:i A", strtotime($ticket->schedule_date_time)) : 'N/A',
                     'invoice_id' => $ticket->invoice_id ?: 'N/A',
                     'transaction_id' => $ticket->transaction_id ?: 'N/A',
                     'passenger_name' => $ticket->customer->name ?? 'N/A',
