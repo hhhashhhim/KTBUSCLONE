@@ -1581,23 +1581,27 @@ class BookingController extends Controller
             echo "Error";
             return [];
         }
-        $scheduleDetail = ScheduleDetail::with("bus_class:id,name,seat_map")->where([
+        $detailQuery = ScheduleDetail::with("bus_class:id,name,seat_map")->where([
             'company_id' => Auth::user()->company_id,
             'schedule_id' => $request->id,
             'departure_date' => $request->date,
             'departure_id' => $request->departureCity,
             'destination_id' => $request->destinationCity,
-            'departure_time' =>  date("H:i:s", strtotime($request->departure_time)),
-        ])->first();
+        ]);
+        // The dropdown identifies a specific dated departure. Resolve that stable
+        // row ID first; its displayed time can lag a fare-table travel-time edit.
+        $scheduleDetail = $request->filled('schedule_detail_id')
+            ? (clone $detailQuery)->whereKey($request->schedule_detail_id)->first()
+            : $detailQuery->where('departure_time', date("H:i:s", strtotime($request->departure_time)))->first();
         if (!$scheduleDetail || !$scheduleDetail->bus_class) {
             return response()->json([
                 'errors' => ['Schedule' => ['The selected schedule or its bus class could not be found.']],
             ], 422);
         }
         // Getting Already Booked Tickets
-        $tickets = Ticket::with('departure_city', 'destination_city', 'schedule', 'customer', 'company', 'addedBy', 'updated_name')
-            ->where('company_id', Auth::user()->company_id)->where('schedule_id', $request->id)
-            ->whereDate('schedule_date', $scheduleDetail->schedule_date)->get();
+        $tickets = app(\App\Services\BookedTicketsForDeparture::class)->query($scheduleDetail)
+            ->with('departure_city', 'destination_city', 'schedule', 'customer', 'company', 'addedBy', 'updated_name')
+            ->get();
         $terminalNames = Terminal::withTrashed()
             ->whereIn('id', $tickets->pluck('terminal_id')->filter()->unique())
             ->pluck('name', 'id');
@@ -1877,6 +1881,7 @@ class BookingController extends Controller
         $schedule->departure_passenger_summary = app(PassengerSummaryService::class)->byDepartureCity($tickets);
         $scheduleDetail->bus_class->seat_map = app(\App\Services\ScheduleQuotaDiscountService::class)->preview($scheduleDetail, $tickets, $quotaPreview['seat_map'], Auth::user(), $request->dropTerminal);
         $schedule->setRelation('bus_class', $scheduleDetail->bus_class);
+        $schedule->selected_departure_time = $scheduleDetail->departure_time;
         $assignedBus = $this->assignedBus($scheduleDetail->schedule_id, $scheduleDetail->schedule_date);
         $schedule->bus_no = $assignedBus ? $assignedBus->bus_number : "N/A";
         unset($schedule->route);

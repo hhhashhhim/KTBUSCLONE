@@ -10,7 +10,6 @@ use App\Models\Route\RouteFare;
 use App\Models\ActivityLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use App\Services\FareScheduleTimeService;
 use Illuminate\Support\Facades\Log;
 
 class FareTableController extends Controller
@@ -266,14 +265,17 @@ class FareTableController extends Controller
                     }
                 }
 
-                $updatedDepartures = app(FareScheduleTimeService::class)->applyChanges($companyId, $changedTimes);
+                // Temporarily keep fare edits separate from existing dated trips.
+                // Updating every future schedule detail and ticket during a fare
+                // save is unsafe until production trip/ticket mismatches are audited.
+                $updatedDepartures = 0;
                 ActivityLog::create([
                     "activity_by" => Auth::user()->id,
                     "message" => Auth::user()->name." | updated ".count($validated['mydata'])." fare table row(s)",
                     "requested_host" => $request->ip(),
                     "company_id" => $companyId
                 ]);
-                return ['message' => 'Fare table saved successfully.', 'updated_departures' => $updatedDepartures];
+                return ['message' => 'Fare table saved. Existing departures and tickets were not changed.', 'updated_departures' => $updatedDepartures];
             }, 3);
 
             return response()->json($result);
