@@ -485,7 +485,7 @@ export default {
             if (resUpdateFare.status == 200) {
                 swal({
                     title: "Success",
-                    text: `${resUpdateFare.data.message} ${resUpdateFare.data.updated_departures || 0} future departure rows updated.`,
+                    text: resUpdateFare.data.message,
                     icon: "success",
                 });
                 await this.getFareTable();

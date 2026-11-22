@@ -56446,7 +56446,7 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
 
                 swal({
                   title: "Success",
-                  text: "".concat(resUpdateFare.data.message, " ").concat(resUpdateFare.data.updated_departures || 0, " future departure rows updated."),
+                  text: resUpdateFare.data.message,
                   icon: "success"
                 });
                 _context5.next = 14;
