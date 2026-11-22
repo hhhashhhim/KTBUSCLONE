@@ -100,6 +100,12 @@ class AdvanceSalesReportTest extends TestCase
             'toDateTime' => '2026-11-23 00:00:00',
             'counterSale' => false,
         ];
+        $ticketQueries = [];
+        DB::listen(function ($query) use (&$ticketQueries) {
+            if (strpos($query->sql, 'from "tickets"') !== false) {
+                $ticketQueries[] = $query->sql;
+            }
+        });
         $controller = app(AdvanceSalesReportController::class);
         $result = $controller->filterData(Request::create('/advance/sales/fetchFilterData', 'POST', $filters));
         $pdf = $controller->advanceSalePdf(Request::create('/advance/sales/pdf', 'POST', $filters));
@@ -107,5 +113,24 @@ class AdvanceSalesReportTest extends TestCase
         $this->assertEqualsCanonicalizing(['1', '2'], array_column($result['record'], 'seat_no'));
         $this->assertSame(['09:00 PM', '09:00 PM'], array_column($result['record'], 'time'));
         $this->assertEqualsCanonicalizing(['1', '2'], array_column($pdf->getData()['record'], 'seat_no'));
+        $this->assertCount(2, $ticketQueries);
+        foreach ($ticketQueries as $sql) {
+            $this->assertStringContainsString('"schedule_date" between ? and ?', $sql);
+        }
+    }
+
+    public function test_report_failure_returns_a_searchable_error_reference(): void
+    {
+        Schema::drop('tickets');
+
+        $response = app(AdvanceSalesReportController::class)->filterData(Request::create(
+            '/advance/sales/fetchFilterData',
+            'POST',
+            ['fromDateTime' => '2026-11-22 00:00:00', 'toDateTime' => '2026-11-23 00:00:00']
+        ));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertNotEmpty($response->getData(true)['reference']);
+        $this->assertStringContainsString('Advance sales report could not be loaded', $response->getData(true)['message']);
     }
 }

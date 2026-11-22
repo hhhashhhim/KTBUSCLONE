@@ -14,6 +14,8 @@ use App\Support\AdvanceSalesDepartureTime;
 use App\Support\ReportFilterScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class AdvanceSalesReportController extends Controller
 {
@@ -78,6 +80,12 @@ class AdvanceSalesReportController extends Controller
         {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
+        $request->validate([
+            'fromDateTime' => 'required|date',
+            'toDateTime' => 'required|date|after_or_equal:fromDateTime',
+        ]);
+
+        try {
         $routeIds = ReportFilterScope::routeIds($request, 'route-filter');
         $passengerName = trim($request->passenger_name ?? '');
         $passengerContact = preg_replace('/[^0-9]/', '', $request->passenger_contact ?? '');
@@ -129,6 +137,12 @@ class AdvanceSalesReportController extends Controller
             })
             ->when($isCounterSale, function ($query) use ($request) {
                 return $query->whereBetween('created_at', [date("Y-m-d H:i:s",strtotime($request->fromDateTime)),date("Y-m-d H:i:s",strtotime($request->toDateTime))]);
+            })
+            ->when(!$isCounterSale, function ($query) use ($request) {
+                return $query->whereBetween('schedule_date', [
+                    date('Y-m-d', strtotime($request->fromDateTime)),
+                    date('Y-m-d', strtotime($request->toDateTime)),
+                ]);
             })
             ->orderBy('date', 'desc')
             ->get();
@@ -204,6 +218,23 @@ class AdvanceSalesReportController extends Controller
                 'counterExpenses' => $counterexpenses ?? [],
         ];
 
+        } catch (\Throwable $exception) {
+            $reference = (string) Str::uuid();
+            Log::error('advance_sales_report_failed', [
+                'reference' => $reference,
+                'company_id' => Auth::user()->company_id,
+                'user_id' => Auth::id(),
+                'from' => $request->fromDateTime,
+                'to' => $request->toDateTime,
+                'counter_sale' => filter_var($request->counterSale, FILTER_VALIDATE_BOOLEAN),
+                'exception' => $exception,
+            ]);
+
+            return response()->json([
+                'message' => 'Advance sales report could not be loaded. Please share the error reference.',
+                'reference' => $reference,
+            ], 500);
+        }
     }
 
     public function advanceSalePdf(Request $request)
@@ -212,6 +243,10 @@ class AdvanceSalesReportController extends Controller
         {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
+        $request->validate([
+            'fromDateTime' => 'required|date',
+            'toDateTime' => 'required|date|after_or_equal:fromDateTime',
+        ]);
         $route_ids = ReportFilterScope::routeIds($request, 'route-filter');
         $passengerName = trim($request->passenger_name ?? '');
         $passengerContact = preg_replace('/[^0-9]/', '', $request->passenger_contact ?? '');
@@ -263,6 +298,12 @@ class AdvanceSalesReportController extends Controller
             })
             ->when($isCounterSale, function ($query) use ($request) {
                 return $query->whereBetween('created_at', [date("Y-m-d H:i:s",strtotime($request->fromDateTime)),date("Y-m-d H:i:s",strtotime($request->toDateTime))]);
+            })
+            ->when(!$isCounterSale, function ($query) use ($request) {
+                return $query->whereBetween('schedule_date', [
+                    date('Y-m-d', strtotime($request->fromDateTime)),
+                    date('Y-m-d', strtotime($request->toDateTime)),
+                ]);
             })
             ->orderBy('date', 'desc')
             ->get();
