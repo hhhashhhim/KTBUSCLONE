@@ -56,7 +56,6 @@
                                                         <label for="scheduleName" class="mb-0">Departure Time <span
                                                                 class="text-danger">*</span></label>
                                                         <select class="form-control" id="scheduleName"
-                                                            @change="setScheduleValue(); fetchScheduleData(); busDropCheck();"
                                                             v-model="addForm.id">
                                                             <option value="0">Select Departure Time</option>
                                                             <option v-for="(schedule, i) in allSchedules"
@@ -2360,8 +2359,10 @@ export default {
             // scheduleName
             const scheduleName = $('#scheduleName');
             scheduleName.on('change', (e) => {
-                this.addForm.schedule = e.target.value;
-                this.setScheduleValue(e);
+                this.addForm.id = e.target.value;
+                if (!this.setScheduleValue(e)) {
+                    return;
+                }
                 this.fetchScheduleData();
                 this.busDropCheck();
             });
@@ -2757,8 +2758,12 @@ export default {
         },
 
         setScheduleValue(event) {
-            this.addForm.departure_time = this.allSchedules[event.target.selectedIndex - 1].departure_city_time;
-            this.addForm.schedule = this.allSchedules[event.target.selectedIndex - 1].schedule_id;
+            const selectedId = Number(event?.target?.value ?? this.addForm.id);
+            const schedules = Object.values(this.allSchedules || {});
+            const selected = schedules.find(schedule => Number(schedule.id) === selectedId);
+            this.addForm.departure_time = selected?.departure_city_time || '';
+            this.addForm.schedule = selected?.schedule_id || 0;
+            return Boolean(selected);
         },
 
         setRescheduleValue(event) {
@@ -3299,8 +3304,10 @@ export default {
 
             this.getSchedule = true;
             this.showBookingDiv = false;
-            this.allSchedules = {};
+            this.allSchedules = [];
+            this.addForm.id = 0;
             this.addForm.schedule = 0;
+            this.addForm.departure_time = '';
 
             const data = {
                 departure_city_id: this.addForm.departureCity,
@@ -3696,6 +3703,7 @@ export default {
             if (this.addForm.schedule != 0 && this.addForm.date && this.addForm.departureCity != 0 && this.addForm.destinationCity != 0) {
                 const resSelected = await this.callApi("post", "booking/schedule/selected", {
                     id: this.addForm.schedule,
+                    schedule_detail_id: this.addForm.id,
                     date: this.addForm.date,
                     departureCity: this.addForm.departureCity,
                     destinationCity: this.addForm.destinationCity,
@@ -3724,6 +3732,7 @@ export default {
                     this.loading = false
                     this.showBookingDiv = true;
                     this.schedule = resSelected.data;
+                    this.addForm.departure_time = resSelected.data.selected_departure_time || this.addForm.departure_time;
                     this.totalSeats = 0;
                     this.BusNo = resSelected.data.bus_no;
                     this.totalSeatsBooked = 0;
