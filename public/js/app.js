@@ -56935,7 +56935,7 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
             switch (_context2.prev = _context2.next) {
               case 0:
                 _context2.next = 2;
-                return _this2.callApi("post", 'settings/tickets/terminals');
+                return _this2.callApi("post", 'hrm/department/all/terminals');
 
               case 2:
                 resAllTerminals = _context2.sent;
@@ -57547,11 +57547,9 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
                 window.removeEventListener('keydown', _this.altM);
               }
 
-              _context.next = 5;
-              return _this.fetchEmployees();
-
-            case 5:
               _this.permissions = _this.$store.state.permissions;
+              _context.next = 6;
+              return _this.fetchEmployees();
 
             case 6:
             case "end":
@@ -58090,26 +58088,28 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
       var _this8 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee8() {
-        var resAllTerminals, resCities, resEmployeeIndex, resFetchDepartment, roleRes;
+        var resFormOptions, resCities, resEmployeeIndex;
         return _regeneratorRuntime().wrap(function _callee8$(_context8) {
           while (1) {
             switch (_context8.prev = _context8.next) {
               case 0:
                 _context8.next = 2;
-                return _this8.callApi("post", 'settings/tickets/terminals');
+                return _this8.callApi("post", 'hrm/employee/form-options');
 
               case 2:
-                resAllTerminals = _context8.sent;
+                resFormOptions = _context8.sent;
                 _context8.next = 5;
                 return _this8.callApi("post", "hrm/employee/cities");
 
               case 5:
                 resCities = _context8.sent;
 
-                if (resAllTerminals.status == 200) {
-                  _this8.terminals = resAllTerminals.data;
+                if (resFormOptions.status == 200) {
+                  _this8.terminals = resFormOptions.data.terminals;
+                  _this8.editDepartments = resFormOptions.data.departments;
+                  _this8.roles = resFormOptions.data.roles;
                 } else {
-                  console.log(resAllTerminals);
+                  console.log(resFormOptions);
                 }
 
                 if (resCities.status == 200) {
@@ -58131,35 +58131,11 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
                   console.log(resEmployeeIndex);
                 }
 
-                _context8.next = 14;
-                return _this8.callApi("post", 'hrm/department');
-
-              case 14:
-                resFetchDepartment = _context8.sent;
-
-                if (resFetchDepartment.status == 200) {
-                  _this8.editDepartments = resFetchDepartment.data;
-                } else {
-                  console.log(resFetchDepartment);
-                }
-
-                _context8.next = 18;
-                return _this8.callApi("post", "role");
-
-              case 18:
-                roleRes = _context8.sent;
-
-                if (roleRes.status == 200) {
-                  _this8.roles = roleRes.data;
-                } else {
-                  console.log(roleRes);
-                }
-
                 setTimeout(function () {
                   $("#employee_table").DataTable();
                 }, 300);
 
-              case 21:
+              case 13:
               case "end":
                 return _context8.stop();
             }
@@ -130386,7 +130362,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     /* TEXT, CLASS */
     )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(employee.added_by.name), 1
     /* TEXT */
-    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", null, [employee.user_id == '0' || employee.user_id == null ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", null, [_ctx.checkForSubmenuButtons('add-employee') && (employee.user_id == '0' || employee.user_id == null) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
       key: 0,
       "data-target": "#addUser",
       "data-toggle": "modal",
@@ -130596,7 +130572,8 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       /* KEYED_FRAGMENT */
       ))], 544
       /* HYDRATE_EVENTS, NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.addForm.EmployeeTerminal]])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _this.addForm.EmployeeType == '0' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_79, [_hoisted_80, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.addForm.EmployeeTerminal]])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _this.addForm.EmployeeType == '0' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_79, [_hoisted_80, _ctx.checkForSubmenuButtons('add-department') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
+        key: 0,
         "class": "float-right badge badge-primary mx-0 mb-1",
         style: {
           "cursor": "pointer"
@@ -130606,7 +130583,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         onClick: _cache[17] || (_cache[17] = function ($event) {
           return $options.clearDepartmentForm();
         })
-      }, " Add New "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+      }, " Add New ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
         "class": "form-control",
         "onUpdate:modelValue": _cache[18] || (_cache[18] = function ($event) {
           return $data.addForm.EmployeeDepartment = $event;
@@ -130625,7 +130602,8 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       /* KEYED_FRAGMENT */
       ))], 544
       /* HYDRATE_EVENTS, NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.addForm.EmployeeDepartment]])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _this.addForm.EmployeeType == '0' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_83, [_hoisted_84, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.addForm.EmployeeDepartment]])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _this.addForm.EmployeeType == '0' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_83, [_hoisted_84, _ctx.checkForSubmenuButtons('add-designation') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
+        key: 0,
         "class": "float-right badge badge-primary mx-0 mb-1",
         style: {
           "cursor": "pointer"
@@ -130635,7 +130613,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         onClick: _cache[20] || (_cache[20] = function ($event) {
           return $options.clearDesignationForm();
         })
-      }, " Add New "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+      }, " Add New ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
         "class": "form-control",
         "onUpdate:modelValue": _cache[21] || (_cache[21] = function ($event) {
           return $data.addForm.EmployeeDesignation = $event;

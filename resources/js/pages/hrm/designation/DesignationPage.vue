@@ -308,7 +308,7 @@ export default {
             $("#detail-modal").click();
         },
         async fetchDesignations() {
-            const resAllTerminals = await this.callApi("post", 'settings/tickets/terminals');
+            const resAllTerminals = await this.callApi("post", 'hrm/department/all/terminals');
             if (resAllTerminals.status == 200) {
                 this.terminals = resAllTerminals.data
             } else {
