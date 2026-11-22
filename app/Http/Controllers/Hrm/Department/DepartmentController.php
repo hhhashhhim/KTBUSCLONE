@@ -16,7 +16,7 @@ class DepartmentController extends Controller
 {
     public function index()
     {
-        if(!checkForSubmenu("departments"))
+        if(!checkForSubmenu("departments") && !checkForSubmenu("designations"))
         {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
@@ -113,16 +113,17 @@ class DepartmentController extends Controller
 
     public function selective(Request $request)
     {
-        if(!checkForSubmenu("departments"))
+        if(!checkForSubmenu("departments") && !checkForSubmenu("employees"))
         {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
-        return Department::where('terminal_id', $request->id)->get(['id', 'name', 'terminal_id']);
+        return Department::where('company_id', Auth::user()->company_id)
+            ->where('terminal_id', $request->id)->get(['id', 'name', 'terminal_id']);
     }
 
     public function allTerminals()
     {
-        if(!checkForSubmenu("departments"))
+        if(!checkForSubmenu("departments") && !checkForSubmenu("designations"))
         {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
