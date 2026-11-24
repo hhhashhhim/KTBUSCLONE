@@ -35,6 +35,7 @@ class CallCenterPermissions
             'Access scope' => [
                 'supervise' => ['View team records', 'Extend granted actions to other agents’ calls and report totals in permitted terminals.'],
                 'all-terminals' => ['Access all company terminals', 'Extend granted actions across this company’s terminals. Assigned route limits still apply.'],
+                'all-routes' => ['Access all company routes', 'Allow passenger and booking lookup across company routes, even when the user has assigned route limits. Terminal limits still apply.'],
             ],
         ];
         $definitions = [];
@@ -99,7 +100,7 @@ class CallCenterPermissions
     private static function buttons(array $buttons, bool $available, bool $legacy = false): array
     {
         $existing = array_column($buttons, 'allow', 'name');
-        $scopes = ['call-center-supervise', 'call-center-all-terminals'];
+        $scopes = ['call-center-supervise', 'call-center-all-terminals', 'call-center-all-routes'];
         $actions = array_diff(array_column(self::definitions(), 'name'), $scopes);
         // Only the migration can translate the old module-wide grants. Partial or
         // already granular roles are never expanded on subsequent reads or reruns.

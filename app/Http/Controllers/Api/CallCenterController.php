@@ -47,13 +47,14 @@ class CallCenterController extends Controller
         $agents = User::with(['role', 'company'])->where('company_id', $user->company_id)->where('hide', 0)
             ->when(!$all, function ($q) use ($user) { $q->where('terminal_id', $user->terminal_id); })
             ->get()->filter(function ($agent) { return Scope::allows($agent, 'call-center'); })
-            ->map(function ($agent) { return $agent->only(['id', 'name', 'terminal_id']); })->values();
+            ->map(function ($agent) { return $agent->only(['id', 'name', 'terminal_id']) + ['can_view_complaints' => Scope::allows($agent, 'call-center-view-complaints')]; })->values();
         $terminals = Terminal::where('company_id', $user->company_id)->where('hide', 0)
             ->when(!$all, function ($q) use ($user) { $q->where('id', $user->terminal_id); })->get(['id', 'name']);
         return $this->response([
             'categories' => $this->choices(self::CATEGORIES), 'statuses' => $this->choices(self::STATUSES),
             'customer_responses' => $this->choices(self::RESPONSES),
             'shifts' => [1, 2, 3], 'agents' => $agents, 'terminals' => $terminals,
+            'lookup_scope' => ['all_terminals' => $all, 'all_routes' => Scope::allows($user, 'call-center-all-routes') || $user->route_ids === 'all'],
             'permissions' => $this->permissions($request),
             'current_user' => $user->only(['id', 'name', 'terminal_id']), 'timezone' => 'Asia/Karachi',
         ]);
@@ -76,6 +77,24 @@ class CallCenterController extends Controller
     private function choices(array $values): array
     {
         return collect($values)->map(function ($label, $value) { return compact('value', 'label'); })->values()->all();
+    }
+
+    private function assigneeIds(CallLog $call): array
+    {
+        $ids = $call->assignees()->pluck('users.id')->map(function ($id) { return (int) $id; })->all();
+        if ($call->assigned_to) { $ids[] = (int) $call->assigned_to; }
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+        return $ids;
+    }
+
+    private function syncAssignees(CallLog $call, Request $request): void
+    {
+        $ids = $request->exists('assigned_to_ids') ? array_map('intval', $request->input('assigned_to_ids', []))
+            : ($call->assigned_to ? [(int) $call->assigned_to] : []);
+        if (!$ids && $call->assigned_to) { $ids = [(int) $call->assigned_to]; }
+        $call->assignees()->sync($ids);
+        $call->unsetRelation('assignees');
     }
 
     public function passengers(Request $request)
@@ -136,7 +155,7 @@ class CallCenterController extends Controller
         $viewCalls = Scope::allows($request->user(), 'call-center-view-calls');
         abort_unless($viewCalls || Scope::allows($request->user(), 'call-center-view-complaints'), 403, 'Call viewing permission required.');
         $this->validateFilters($request, false);
-        $query = Scope::calls($request)->with(['agent', 'assignee', 'terminal', 'resolver']);
+        $query = Scope::calls($request)->with(['agent', 'assignee', 'assignees', 'passenger', 'terminal', 'resolver']);
         if (!$viewCalls) { $query->where('category', 'C'); }
         $this->applyFilters($query, $request);
         if ($request->queue === 'awaiting_agreement') { $query->whereIn('category', ['RF', 'RS'])->where('customer_response', 'not_reached')->where('status', '!=', 'closed'); }
@@ -180,7 +199,7 @@ class CallCenterController extends Controller
         $variants = [$digits];
         if (strlen($digits) === 12 && substr($digits, 0, 2) === '92') { $variants[] = '0' . substr($digits, 2); }
         if (strlen($digits) === 11 && substr($digits, 0, 1) === '0') { $variants[] = '92' . substr($digits, 1); }
-        $query = Scope::calls($request)->with(['agent', 'assignee'])->where(function ($q) use ($customerId, $variants, $digits) {
+        $query = Scope::calls($request)->with(['agent', 'assignee', 'assignees'])->where(function ($q) use ($customerId, $variants, $digits) {
             if ($customerId) { $q->where('customer_id', $customerId); }
             if (strlen($digits) >= 10) {
                 $method = $customerId ? 'orWhereIn' : 'whereIn';
@@ -198,7 +217,7 @@ class CallCenterController extends Controller
     public function show(Request $request, int $id)
     {
         $this->authorizeAccess($request);
-        $call = Scope::calls($request)->with(['agent', 'assignee', 'terminal', 'resolver'])->findOrFail($id);
+        $call = Scope::calls($request)->with(['agent', 'assignee', 'assignees', 'passenger', 'terminal', 'resolver'])->findOrFail($id);
         $this->authorizeRead($request, $call);
         if ($call->category === 'C' && Scope::allows($request->user(), 'call-center-view-complaints')) { $this->attachComplaintUpdates(collect([$call]), $request); }
         if (Scope::allows($request->user(), 'call-center-view-audit')) { $call->setAttribute('audit', DB::table('call_center_audits')->where('call_id', $call->id)->orderBy('id')->get()->map(function ($audit) use ($request) {
@@ -220,12 +239,13 @@ class CallCenterController extends Controller
                 'company_id' => $user->company_id, 'terminal_id' => $user->terminal_id, 'agent_id' => $user->id,
                 'called_at' => $this->now()->format('Y-m-d H:i:s'), 'call_date' => $data['call_date'] ?? $this->now()->toDateString(),
             ]));
+            $this->syncAssignees($call, $request);
             $this->audit($call, $request, 'created', $call->getAttributes());
             $this->resolveParent($call, $request);
             \App\Support\CallCenterNotifications::assigned($call, $user);
             return $call;
         });
-        return $this->response($call->load(['agent', 'assignee', 'terminal']), 201);
+        return $this->response($call->load(['agent', 'assignee', 'assignees', 'passenger', 'terminal']), 201);
     }
 
     public function update(Request $request, int $id)
@@ -235,15 +255,24 @@ class CallCenterController extends Controller
             $call = Scope::calls($request)->lockForUpdate()->findOrFail($id);
             $this->authorizeRead($request, $call);
             $before = $call->getAttributes();
+            $before['assigned_to_ids'] = $this->assigneeIds($call);
             $call->fill($this->validatedCall($request, $call));
             $changes = [];
             foreach ($call->getDirty() as $key => $value) { $changes[$key] = ['from' => $before[$key] ?? null, 'to' => $value]; }
-            if ($changes) { $call->save(); $this->audit($call, $request, 'updated', $changes); }
+            if ($changes) { $call->save(); }
+            if ($request->exists('assigned_to_ids') || $request->exists('assigned_to') || $call->wasChanged('assigned_to')) {
+                $this->syncAssignees($call, $request);
+                $afterIds = $this->assigneeIds($call);
+                if ($before['assigned_to_ids'] !== $afterIds) {
+                    $changes['assigned_to_ids'] = ['from' => $before['assigned_to_ids'], 'to' => $afterIds];
+                }
+            }
+            if ($changes) { $this->audit($call, $request, 'updated', $changes); }
             $this->resolveParent($call, $request);
             \App\Support\CallCenterNotifications::assigned($call, $request->user(), $before);
             return $call;
         });
-        return $this->response($call->load(['agent', 'assignee', 'terminal']));
+        return $this->response($call->load(['agent', 'assignee', 'assignees', 'passenger', 'terminal']));
     }
 
     public function complaintAssignees(Request $request, int $id)
@@ -270,35 +299,59 @@ class CallCenterController extends Controller
     public function assignComplaint(Request $request, int $id)
     {
         $this->authorizeComplaintAssignment($request);
-        $request->validate(['assigned_to' => 'required|integer|min:1', 'expected_assigned_to' => 'present|nullable|integer|min:1']);
+        $request->validate([
+            'assigned_to' => 'required_without:assigned_to_ids|nullable|integer|min:1',
+            'assigned_to_ids' => 'required_without:assigned_to|array|min:1|max:20',
+            'assigned_to_ids.*' => 'integer|min:1|distinct',
+            'expected_assigned_to' => 'present|nullable|integer|min:1',
+            'expected_assigned_to_ids' => 'sometimes|array',
+            'expected_assigned_to_ids.*' => 'integer|min:1',
+        ]);
         $call = DB::transaction(function () use ($request, $id) {
             $call = Scope::calls($request)->lockForUpdate()->findOrFail($id);
             abort_unless($call->category === 'C', 422, 'This call is not a complaint.');
             abort_if($call->status === 'closed', 409, 'This complaint has been closed. Refresh before assigning it.');
+            $beforeIds = $this->assigneeIds($call);
+            $requestedIds = $request->exists('assigned_to_ids') ? array_map('intval', $request->assigned_to_ids) : [(int) $request->assigned_to];
+            sort($requestedIds);
             // Retries of a successful handover do not duplicate history or notifications.
-            if ((int) $call->assigned_to === (int) $request->assigned_to) { return $call; }
+            if ($beforeIds === $requestedIds) { return $call; }
             abort_if((int) $call->assigned_to !== (int) $request->expected_assigned_to, 409, 'The responsible person has changed. Refresh before assigning it.');
+            if ($request->exists('expected_assigned_to_ids')) {
+                $expected = array_map('intval', $request->expected_assigned_to_ids);
+                sort($expected);
+                abort_if($expected !== $beforeIds, 409, 'The responsible people have changed. Refresh before assigning them.');
+            }
             // Reuse existing assignment validation, accepting only the responsible person.
-            $assignment = Request::create('/', 'PATCH', ['assigned_to' => $request->assigned_to]);
+            $assignment = Request::create('/', 'PATCH', $request->exists('assigned_to_ids')
+                ? ['assigned_to_ids' => $request->assigned_to_ids]
+                : ['assigned_to' => $request->assigned_to]);
             $assignment->setUserResolver(function () use ($request) { return $request->user(); });
             $data = $this->validatedCall($assignment, $call);
             $before = $call->getAttributes();
             $call->assigned_to = $data['assigned_to'];
             $call->save();
-            $this->audit($call, $request, 'updated', ['assigned_to' => ['from' => $before['assigned_to'], 'to' => $call->assigned_to]]);
+            $this->syncAssignees($call, $assignment);
+            $before['assigned_to_ids'] = $beforeIds;
+            $this->audit($call, $request, 'updated', [
+                'assigned_to' => ['from' => $before['assigned_to'], 'to' => $call->assigned_to],
+                'assigned_to_ids' => ['from' => $beforeIds, 'to' => $requestedIds],
+            ]);
             \App\Support\CallCenterNotifications::assigned($call, $request->user(), $before);
             return $call;
         });
         $this->attachComplaintUpdates(collect([$call]), $request);
         $call->setAttribute('can_view', Scope::calls($request)->whereKey($call->id)->exists());
-        return $this->response($call->load(['agent', 'assignee', 'terminal', 'resolver']));
+        return $this->response($call->load(['agent', 'assignee', 'assignees', 'passenger', 'terminal', 'resolver']));
     }
 
     private function complaintHistoryAudits(array $callIds)
     {
         return DB::table('call_center_audits')->whereIn('call_id', $callIds)->where(function ($query) {
             $query->whereIn('action', ['complaint_update', 'closed'])->orWhere(function ($assignment) {
-                $assignment->where('action', 'updated')->whereNotNull('changes->assigned_to');
+                $assignment->where('action', 'updated')->where(function ($people) {
+                    $people->whereNotNull('changes->assigned_to')->orWhereNotNull('changes->assigned_to_ids');
+                });
             });
         });
     }
@@ -352,8 +405,12 @@ class CallCenterController extends Controller
     {
         $personIds = $entries->pluck('actor_id')->all();
         foreach ($entries as $entry) {
-            $change = json_decode($entry->changes ?? '{}', true)['assigned_to'] ?? [];
+            $changes = json_decode($entry->changes ?? '{}', true);
+            $change = $changes['assigned_to'] ?? [];
             foreach (['from', 'to'] as $side) { if (!empty($change[$side])) { $personIds[] = $change[$side]; } }
+            foreach (['from', 'to'] as $side) {
+                foreach ($changes['assigned_to_ids'][$side] ?? [] as $id) { $personIds[] = $id; }
+            }
         }
         $actors = User::where('company_id', $request->user()->company_id)->whereIn('id', $personIds)->get(['id', 'name'])->keyBy('id');
         return $entries->map(function ($entry) use ($actors) {
@@ -364,13 +421,17 @@ class CallCenterController extends Controller
                     'callback_at' => $entry->status === 'closed' ? null : $entry->callback_at];
             }
             $changes = json_decode($entry->changes, true) ?: [];
-            if ($entry->action === 'updated' && isset($changes['assigned_to'])) {
+            if ($entry->action === 'updated' && (isset($changes['assigned_to']) || isset($changes['assigned_to_ids']))) {
                 $person = function ($id) use ($actors) {
                     return $id ? ($actors->get($id) ?: ['id' => (int) $id, 'name' => 'Former user #' . $id]) : null;
                 };
+                $from = $changes['assigned_to_ids']['from'] ?? array_filter([$changes['assigned_to']['from'] ?? null]);
+                $to = $changes['assigned_to_ids']['to'] ?? array_filter([$changes['assigned_to']['to'] ?? null]);
                 return ['id' => $entry->id, 'kind' => 'assignment', 'created_at' => $entry->created_at,
                     'actor' => $actors->get($entry->actor_id), 'from_assignee' => $person($changes['assigned_to']['from'] ?? null),
-                    'to_assignee' => $person($changes['assigned_to']['to'] ?? null)];
+                    'to_assignee' => $person($changes['assigned_to']['to'] ?? null),
+                    'from_assignees' => array_values(array_map($person, $from)),
+                    'to_assignees' => array_values(array_map($person, $to))];
             }
             return ['id' => $entry->id, 'kind' => $entry->action === 'closed' ? 'closed' : 'update',
                 'remarks' => $entry->action === 'closed' ? ($changes['resolution_remarks']['to'] ?? '') : ($changes['remarks'] ?? ''),
@@ -462,7 +523,8 @@ class CallCenterController extends Controller
             'status' => ['sometimes', 'string', Rule::in(array_keys(self::STATUSES))], 'caller_name' => 'nullable|string|max:120',
             'caller_phone' => 'nullable|string|max:25|regex:/^[0-9+()\-\s]+$/', 'customer_id' => 'nullable|integer|min:1',
             'ticket_id' => 'nullable|integer|min:1', 'seat_count' => 'sometimes|integer|min:0|max:100', 'remarks' => 'nullable|string|max:5000',
-            'assigned_to' => 'nullable|integer|min:1', 'callback_at' => 'nullable|date_format:Y-m-d H:i:s',
+            'assigned_to' => 'nullable|integer|min:1', 'assigned_to_ids' => 'sometimes|array|max:20',
+            'assigned_to_ids.*' => 'integer|min:1|distinct', 'callback_at' => 'nullable|date_format:Y-m-d H:i:s',
             'parent_call_id' => 'nullable|integer|min:1', 'external_reference' => 'nullable|string|max:100',
             'inquiry_topic' => ['nullable', Rule::in(['fare', 'timings', 'terminal', 'other'])],
             'complaint_from_city' => 'nullable|string|max:120', 'complaint_to_city' => 'nullable|string|max:120',
@@ -475,6 +537,10 @@ class CallCenterController extends Controller
         ];
         if (!$existing) { $rules['call_date'] = ['sometimes', 'date_format:Y-m-d', 'after_or_equal:' . $this->now()->subDay()->toDateString(), 'before_or_equal:' . $this->now()->toDateString()]; }
         $data = $request->validate($rules);
+        if ($request->exists('assigned_to_ids')) {
+            $data['assigned_to'] = $data['assigned_to_ids'][0] ?? null;
+            unset($data['assigned_to_ids']);
+        }
         $merged = array_merge($existing ? $existing->getAttributes() : ['status' => 'new'], $data);
         unset($data['outcome'], $data['resolve_parent']);
         if ($merged['category'] === 'FU' || (in_array($merged['category'], ['RF', 'RS'], true) && !empty($merged['parent_call_id']))) {
@@ -503,6 +569,14 @@ class CallCenterController extends Controller
         if ($previousAssignee !== $nextAssignee &&
             (($previousAssignee && $previousAssignee !== (int) $request->user()->id) || ($nextAssignee && $nextAssignee !== (int) $request->user()->id))) {
             $this->authorizeAccess($request, 'assign-calls');
+        }
+        if ($request->exists('assigned_to_ids')) {
+            $requested = array_map('intval', $request->assigned_to_ids);
+            sort($requested);
+            $existingIds = $existing ? $this->assigneeIds($existing) : [];
+            if ($requested !== $existingIds && collect(array_merge($requested, $existingIds))->contains(function ($id) use ($request) {
+                return (int) $id !== (int) $request->user()->id;
+            })) { $this->authorizeAccess($request, 'assign-calls'); }
         }
         $oldCallback = $existing && $existing->callback_at ? $existing->callback_at : null;
         $newCallback = $merged['callback_at'] ?? null;
@@ -605,8 +679,10 @@ class CallCenterController extends Controller
         } elseif ($merged['category'] === 'FU') {
             throw ValidationException::withMessages(['parent_call_id' => 'Follow-up must link to an earlier call.']);
         }
-        if (!empty($merged['assigned_to'])) {
-            $agent = User::where('company_id', $request->user()->company_id)->where('hide', 0)->find($merged['assigned_to']);
+        $assigneeIds = $request->exists('assigned_to_ids') ? $request->assigned_to_ids
+            : (!empty($merged['assigned_to']) ? [$merged['assigned_to']] : []);
+        foreach ($assigneeIds as $assigneeId) {
+            $agent = User::where('company_id', $request->user()->company_id)->where('hide', 0)->find($assigneeId);
             // Assignment must remain readable to the assignee without changing the call's owning terminal.
             $terminal = $existing ? $existing->terminal_id : $request->user()->terminal_id;
             if (!$agent || !Scope::allows($agent, 'call-center') || ((int) $agent->terminal_id !== (int) $terminal && !Scope::allows($agent, 'call-center-all-terminals'))) {
@@ -619,7 +695,7 @@ class CallCenterController extends Controller
                     throw ValidationException::withMessages(['assigned_to' => 'Selected agent cannot access this booking.']);
                 }
             }
-            if ($merged['category'] === 'C' && (!$existing || $existing->category !== 'C' || $previousAssignee !== $nextAssignee)
+            if ($merged['category'] === 'C' && (!$existing || $existing->category !== 'C' || $previousAssignee !== $nextAssignee || $request->exists('assigned_to_ids'))
                 && !Scope::allows($agent, 'call-center-view-complaints')) {
                 throw ValidationException::withMessages(['assigned_to' => 'Choose a user with View complaints workspace permission.']);
             }

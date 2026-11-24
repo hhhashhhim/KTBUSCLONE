@@ -20,7 +20,11 @@ class CallCenterNotificationController extends Controller
         $scope->setUserResolver(function () use ($user) { return $user; });
         return DB::table('call_center_notifications')->where('company_id', $user->company_id)
             ->where('recipient_id', $user->id)->whereNull('superseded_at')
-            ->whereIn('call_id', Scope::calls($scope)->where('category', 'C')->where('assigned_to', $user->id)->select('id'));
+            ->whereIn('call_id', Scope::calls($scope)->where('category', 'C')->where(function ($query) use ($user) {
+                $query->where('assigned_to', $user->id)->orWhereHas('assignees', function ($agents) use ($user) {
+                    $agents->where('users.id', $user->id);
+                });
+            })->select('id'));
     }
 
     public function index(Request $request)
