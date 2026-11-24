@@ -38143,6 +38143,8 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       editAble: true,
       editAbleELT: true,
       getSchedule: false,
+      scheduleListRequest: 0,
+      seatMapRequest: 0,
       showBookingDiv: false,
       showReBookingDiv: false,
       cancelLoading: false,
@@ -39762,35 +39764,56 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
         this.showBookingDiv = true;
       }
     },
-    fetchSpecificSchedules: function fetchSpecificSchedules() {
+    changeBookingTerminal: function changeBookingTerminal() {
       var _this18 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee17() {
-        var _this18$user, previousDays, previousDate, formDate, yyyy, mm, dd, minAllowedDate, data, resFetchSchedule;
-
         return _regeneratorRuntime().wrap(function _callee17$(_context17) {
           while (1) {
             switch (_context17.prev = _context17.next) {
               case 0:
-                if (!_this18.checkForSubmenuButtons('previous-date')) {
-                  _context17.next = 17;
+                return _context17.abrupt("return", _this18.fetchSpecificSchedules(_this18.addForm.id));
+
+              case 1:
+              case "end":
+                return _context17.stop();
+            }
+          }
+        }, _callee17);
+      }))();
+    },
+    fetchSpecificSchedules: function fetchSpecificSchedules() {
+      var _arguments = arguments,
+          _this19 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee18() {
+        var preserveDetailId, _this19$user, previousDays, previousDate, formDate, yyyy, mm, dd, minAllowedDate, requestId, data, resFetchSchedule, retained;
+
+        return _regeneratorRuntime().wrap(function _callee18$(_context18) {
+          while (1) {
+            switch (_context18.prev = _context18.next) {
+              case 0:
+                preserveDetailId = _arguments.length > 0 && _arguments[0] !== undefined ? _arguments[0] : null;
+
+                if (!_this19.checkForSubmenuButtons('previous-date')) {
+                  _context18.next = 18;
                   break;
                 }
 
                 // number of previous days from API or fallback to 0
-                previousDays = parseInt(((_this18$user = _this18.user) === null || _this18$user === void 0 ? void 0 : _this18$user.previous_days) || 0); // calculate minimum allowed date (local, midnight)
+                previousDays = parseInt(((_this19$user = _this19.user) === null || _this19$user === void 0 ? void 0 : _this19$user.previous_days) || 0); // calculate minimum allowed date (local, midnight)
 
                 previousDate = new Date();
                 previousDate.setHours(0, 0, 0, 0);
                 previousDate.setDate(previousDate.getDate() - previousDays); // convert form date safely and normalize
 
-                formDate = new Date(_this18.addForm.date + 'T00:00:00'); // DEBUG (optional - remove later)
+                formDate = new Date(_this19.addForm.date + 'T00:00:00'); // DEBUG (optional - remove later)
 
                 console.log('Min Allowed Date:', previousDate);
                 console.log('Form Date:', formDate); // compare the dates
 
                 if (!(formDate < previousDate)) {
-                  _context17.next = 17;
+                  _context18.next = 18;
                   break;
                 }
 
@@ -39806,95 +39829,164 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   timer: 2000
                 }); // reset input to minimum allowed date
 
-                _this18.addForm.date = minAllowedDate; // re-fetch with corrected date
+                _this19.addForm.date = minAllowedDate; // re-fetch with corrected date
 
-                _this18.$nextTick(function () {
-                  _this18.fetchSpecificSchedules();
+                _this19.$nextTick(function () {
+                  _this19.fetchSpecificSchedules();
                 });
 
-                return _context17.abrupt("return");
+                return _context18.abrupt("return");
 
-              case 17:
+              case 18:
                 // =============================
                 // Continue normal schedule fetch
                 // =============================
-                _this18.getSchedule = true;
-                _this18.showBookingDiv = false;
-                _this18.allSchedules = [];
-                _this18.addForm.id = 0;
-                _this18.addForm.schedule = 0;
-                _this18.addForm.departure_time = '';
-                data = {
-                  departure_city_id: _this18.addForm.departureCity,
-                  destination_city_id: _this18.addForm.destinationCity,
-                  date: _this18.addForm.date,
-                  terminal: _this18.addForm.terminalId
-                };
-                _context17.next = 26;
-                return _this18.callApi("post", "booking/fetchSchedule", data);
+                requestId = ++_this19.scheduleListRequest;
+                ++_this19.seatMapRequest; // Ignore responses for the previous terminal/trip.
 
-              case 26:
-                resFetchSchedule = _context17.sent;
+                _this19.resetArrays();
 
-                if (resFetchSchedule.status == 200) {
-                  if (resFetchSchedule.data && resFetchSchedule.data.length != 0) {
-                    _this18.getSchedule = false;
-                    _this18.allSchedules = resFetchSchedule.data;
-                    $('#scheduleName').select2();
-                  } else {
-                    _this18.addForm.schedule = 0;
-                    _this18.showBookingDiv = false;
-                  }
+                _this19.addForm.totalFare = 0;
+                _this19.addForm.totalAmount = 0;
+                _this19.addForm.discount = '';
+                _this19.terminalDiscount = 'N/A';
+                _this19.appliedDiscount = 'N/A';
+                _this19.appliedSurcharge = 'N/A';
+                _this19.allowedSeats = 0;
+                _this19.getSchedule = true;
+                _this19.showBookingDiv = false;
+                _this19.allSchedules = [];
+                _this19.addForm.id = 0;
+                _this19.addForm.schedule = 0;
+                _this19.addForm.departure_time = '';
+
+                if (!(!_this19.addForm.date || !Number(_this19.addForm.departureCity) || !Number(_this19.addForm.destinationCity))) {
+                  _context18.next = 38;
+                  break;
                 }
 
-                _this18.fetchScheduleData();
+                _this19.getSchedule = false;
+                _this19.loading = false;
+                return _context18.abrupt("return");
 
-              case 29:
-              case "end":
-                return _context17.stop();
-            }
-          }
-        }, _callee17);
-      }))();
-    },
-    fetchReSpecificSchedules: function fetchReSpecificSchedules() {
-      var _this19 = this;
-
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee18() {
-        var data, resFetchSchedule;
-        return _regeneratorRuntime().wrap(function _callee18$(_context18) {
-          while (1) {
-            switch (_context18.prev = _context18.next) {
-              case 0:
-                _this19.allReSchedules = {};
-                _this19.rescheduleData.rescheduleSchedule = 0;
-                _this19.seatMapReschedule = false;
+              case 38:
                 data = {
-                  departure_city_id: parseInt(_this19.rescheduleData.dataDepartureCity),
-                  destination_city_id: _this19.rescheduleData.rescheduleDestinationCity,
-                  date: _this19.rescheduleData.rescheduleDate
+                  departure_city_id: _this19.addForm.departureCity,
+                  destination_city_id: _this19.addForm.destinationCity,
+                  date: _this19.addForm.date,
+                  terminal: _this19.addForm.terminalId
                 };
-                _context18.next = 6;
+                _context18.next = 41;
                 return _this19.callApi("post", "booking/fetchSchedule", data);
 
-              case 6:
+              case 41:
                 resFetchSchedule = _context18.sent;
 
-                if (resFetchSchedule.status == 200) {
-                  if (resFetchSchedule.length != 0) {
-                    _this19.seatMapReschedule = false;
-                    _this19.allReSchedules = resFetchSchedule.data;
-                  } else {
-                    _this19.rescheduleData.rescheduleSchedule = 0;
-                  }
+                if (!(requestId !== _this19.scheduleListRequest)) {
+                  _context18.next = 44;
+                  break;
                 }
 
-              case 8:
+                return _context18.abrupt("return");
+
+              case 44:
+                if (!(resFetchSchedule.status == 200)) {
+                  _context18.next = 59;
+                  break;
+                }
+
+                if (!(resFetchSchedule.data && resFetchSchedule.data.length != 0)) {
+                  _context18.next = 57;
+                  break;
+                }
+
+                _this19.getSchedule = false;
+                _this19.allSchedules = resFetchSchedule.data;
+                retained = Object.values(_this19.allSchedules).find(function (item) {
+                  return Number(item.id) === Number(preserveDetailId);
+                });
+
+                if (retained) {
+                  _this19.addForm.id = retained.id;
+
+                  _this19.setScheduleValue({
+                    target: {
+                      value: retained.id
+                    }
+                  });
+                }
+
+                _context18.next = 52;
+                return _this19.$nextTick();
+
+              case 52:
+                if (!(requestId !== _this19.scheduleListRequest)) {
+                  _context18.next = 54;
+                  break;
+                }
+
+                return _context18.abrupt("return");
+
+              case 54:
+                $('#scheduleName').select2().val(_this19.addForm.id).trigger('change.select2');
+                _context18.next = 59;
+                break;
+
+              case 57:
+                _this19.addForm.schedule = 0;
+                _this19.showBookingDiv = false;
+
+              case 59:
+                _this19.getSchedule = false;
+                return _context18.abrupt("return", _this19.fetchScheduleData());
+
+              case 61:
               case "end":
                 return _context18.stop();
             }
           }
         }, _callee18);
+      }))();
+    },
+    fetchReSpecificSchedules: function fetchReSpecificSchedules() {
+      var _this20 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee19() {
+        var data, resFetchSchedule;
+        return _regeneratorRuntime().wrap(function _callee19$(_context19) {
+          while (1) {
+            switch (_context19.prev = _context19.next) {
+              case 0:
+                _this20.allReSchedules = {};
+                _this20.rescheduleData.rescheduleSchedule = 0;
+                _this20.seatMapReschedule = false;
+                data = {
+                  departure_city_id: parseInt(_this20.rescheduleData.dataDepartureCity),
+                  destination_city_id: _this20.rescheduleData.rescheduleDestinationCity,
+                  date: _this20.rescheduleData.rescheduleDate,
+                  terminal: _this20.addForm.terminalId
+                };
+                _context19.next = 6;
+                return _this20.callApi("post", "booking/fetchSchedule", data);
+
+              case 6:
+                resFetchSchedule = _context19.sent;
+
+                if (resFetchSchedule.status == 200) {
+                  if (resFetchSchedule.length != 0) {
+                    _this20.seatMapReschedule = false;
+                    _this20.allReSchedules = resFetchSchedule.data;
+                  } else {
+                    _this20.rescheduleData.rescheduleSchedule = 0;
+                  }
+                }
+
+              case 8:
+              case "end":
+                return _context19.stop();
+            }
+          }
+        }, _callee19);
       }))();
     },
     cnicFormat: function cnicFormat(string) {
@@ -39904,62 +39996,10 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       return string.replace(/(\d{4})(\d{7})/, "$1-$2");
     },
     getPoints: function getPoints(value) {
-      var _this20 = this;
-
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee19() {
-        var res;
-        return _regeneratorRuntime().wrap(function _callee19$(_context19) {
-          while (1) {
-            switch (_context19.prev = _context19.next) {
-              case 0:
-                if (_this20.addForm.customerCNIC) {
-                  _context19.next = 2;
-                  break;
-                }
-
-                return _context19.abrupt("return", false);
-
-              case 2:
-                _context19.next = 4;
-                return _this20.callApi("post", "booking/getPoints", {
-                  cnicNumber: _this20.addForm.customerCNIC,
-                  status: value
-                });
-
-              case 4:
-                res = _context19.sent;
-                _this20.showPointsCheckbox = false; // reset
-
-                if (!(res.status === 200 && res.data !== "")) {
-                  _context19.next = 15;
-                  break;
-                }
-
-                _this20.label = "This Customer Has a Loyalty Card with " + res.data.starting_points + " Points";
-                _this20.pointsCardId = res.data.id;
-                _this20.pointsValidation = res.data.starting_points;
-                _this20.showPointsCheckbox = res.data.starting_points > 0;
-                _this20.haveLabel = true;
-                return _context19.abrupt("return", true);
-
-              case 15:
-                _this20.label = "";
-                _this20.showPointsCheckbox = false;
-                return _context19.abrupt("return", false);
-
-              case 18:
-              case "end":
-                return _context19.stop();
-            }
-          }
-        }, _callee19);
-      }))();
-    },
-    getDiscountCard: function getDiscountCard(value) {
       var _this21 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee20() {
-        var res, card, discountText;
+        var res;
         return _regeneratorRuntime().wrap(function _callee20$(_context20) {
           while (1) {
             switch (_context20.prev = _context20.next) {
@@ -39973,17 +40013,69 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 2:
                 _context20.next = 4;
-                return _this21.callApi("post", "booking/getDiscountCard", {
+                return _this21.callApi("post", "booking/getPoints", {
                   cnicNumber: _this21.addForm.customerCNIC,
                   status: value
                 });
 
               case 4:
                 res = _context20.sent;
-                _this21.showDiscountCheckbox = false; // reset
+                _this21.showPointsCheckbox = false; // reset
 
                 if (!(res.status === 200 && res.data !== "")) {
-                  _context20.next = 17;
+                  _context20.next = 15;
+                  break;
+                }
+
+                _this21.label = "This Customer Has a Loyalty Card with " + res.data.starting_points + " Points";
+                _this21.pointsCardId = res.data.id;
+                _this21.pointsValidation = res.data.starting_points;
+                _this21.showPointsCheckbox = res.data.starting_points > 0;
+                _this21.haveLabel = true;
+                return _context20.abrupt("return", true);
+
+              case 15:
+                _this21.label = "";
+                _this21.showPointsCheckbox = false;
+                return _context20.abrupt("return", false);
+
+              case 18:
+              case "end":
+                return _context20.stop();
+            }
+          }
+        }, _callee20);
+      }))();
+    },
+    getDiscountCard: function getDiscountCard(value) {
+      var _this22 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee21() {
+        var res, card, discountText;
+        return _regeneratorRuntime().wrap(function _callee21$(_context21) {
+          while (1) {
+            switch (_context21.prev = _context21.next) {
+              case 0:
+                if (_this22.addForm.customerCNIC) {
+                  _context21.next = 2;
+                  break;
+                }
+
+                return _context21.abrupt("return", false);
+
+              case 2:
+                _context21.next = 4;
+                return _this22.callApi("post", "booking/getDiscountCard", {
+                  cnicNumber: _this22.addForm.customerCNIC,
+                  status: value
+                });
+
+              case 4:
+                res = _context21.sent;
+                _this22.showDiscountCheckbox = false; // reset
+
+                if (!(res.status === 200 && res.data !== "")) {
+                  _context21.next = 17;
                   break;
                 }
 
@@ -39998,42 +40090,42 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 } // Show label with discount amount
 
 
-                _this21.discountLabel = "This Customer Has a Discount Card (".concat(discountText, ")");
-                _this21.discountCardId = res.data.id;
-                _this21.showDiscountCheckbox = true;
-                _this21.haveLabel = true;
-                return _context20.abrupt("return", true);
+                _this22.discountLabel = "This Customer Has a Discount Card (".concat(discountText, ")");
+                _this22.discountCardId = res.data.id;
+                _this22.showDiscountCheckbox = true;
+                _this22.haveLabel = true;
+                return _context21.abrupt("return", true);
 
               case 17:
-                _this21.discountLabel = "";
-                _this21.showDiscountCheckbox = false;
+                _this22.discountLabel = "";
+                _this22.showDiscountCheckbox = false;
 
-                if (!_this21.showPointsCheckbox) {
-                  _this21.haveLabel = false;
+                if (!_this22.showPointsCheckbox) {
+                  _this22.haveLabel = false;
                 }
 
-                return _context20.abrupt("return", false);
+                return _context21.abrupt("return", false);
 
               case 21:
               case "end":
-                return _context20.stop();
+                return _context21.stop();
             }
           }
-        }, _callee20);
+        }, _callee21);
       }))();
     },
     revertOverIssueFunction: function revertOverIssueFunction(item) {
-      var _this22 = this;
+      var _this23 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee21() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee22() {
         var resFinalRevert, _ret;
 
-        return _regeneratorRuntime().wrap(function _callee21$(_context21) {
+        return _regeneratorRuntime().wrap(function _callee22$(_context22) {
           while (1) {
-            switch (_context21.prev = _context21.next) {
+            switch (_context22.prev = _context22.next) {
               case 0:
-                _context21.next = 2;
-                return _this22.callApi("post", "booking/revert/over/issue/seat", {
+                _context22.next = 2;
+                return _this23.callApi("post", "booking/revert/over/issue/seat", {
                   ticket_id: item.id,
                   schedule_id: item.schedule_id,
                   schedule_date: item.schedule_date,
@@ -40041,15 +40133,15 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 });
 
               case 2:
-                resFinalRevert = _context21.sent;
-                _this22.loadingRevertButton = true;
+                resFinalRevert = _context22.sent;
+                _this23.loadingRevertButton = true;
 
                 if (!(resFinalRevert.status == 200)) {
-                  _context21.next = 10;
+                  _context22.next = 10;
                   break;
                 }
 
-                _this22.loadingRevertButton = false;
+                _this23.loadingRevertButton = false;
                 swal({
                   title: "Success!",
                   text: "Seat Revert Successfully!",
@@ -40057,20 +40149,20 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   timer: 2000
                 });
 
-                _this22.fetchScheduleData();
+                _this23.fetchScheduleData();
 
-                _context21.next = 14;
+                _context22.next = 14;
                 break;
 
               case 10:
                 if (!(resFinalRevert.status == 422)) {
-                  _context21.next = 14;
+                  _context22.next = 14;
                   break;
                 }
 
                 _ret = function () {
-                  _this22.loadingRevertButton = false;
-                  if (_this22.showQuotaError(resFinalRevert)) return {
+                  _this23.loadingRevertButton = false;
+                  if (_this23.showQuotaError(resFinalRevert)) return {
                     v: void 0
                   };
                   var errorContent = "";
@@ -40090,60 +40182,13 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }();
 
                 if (!(_typeof(_ret) === "object")) {
-                  _context21.next = 14;
+                  _context22.next = 14;
                   break;
                 }
 
-                return _context21.abrupt("return", _ret.v);
+                return _context22.abrupt("return", _ret.v);
 
               case 14:
-              case "end":
-                return _context21.stop();
-            }
-          }
-        }, _callee21);
-      }))();
-    },
-    usePoints: function usePoints(e) {
-      var _this23 = this;
-
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee22() {
-        var resUsagePoints;
-        return _regeneratorRuntime().wrap(function _callee22$(_context22) {
-          while (1) {
-            switch (_context22.prev = _context22.next) {
-              case 0:
-                if (!e.target.checked) {
-                  _context22.next = 7;
-                  break;
-                }
-
-                _context22.next = 3;
-                return _this23.callApi("post", "booking/usagePoints", {
-                  id: _this23.pointsCardId,
-                  points: _this23.pointsCardId
-                });
-
-              case 3:
-                resUsagePoints = _context22.sent;
-
-                if (resUsagePoints.status == 200) {
-                  _this23.pointsUsage = "You Have " + resUsagePoints.data;
-                  _this23.checkedUsagePoints = true;
-                } else {
-                  _this23.pointsUsage = "";
-                  _this23.addForm.pointsUseInput = "";
-                  _this23.checkedUsagePoints = false;
-                }
-
-                _context22.next = 9;
-                break;
-
-              case 7:
-                _this23.pointsUsage = "";
-                _this23.checkedUsagePoints = false;
-
-              case 9:
               case "end":
                 return _context22.stop();
             }
@@ -40151,71 +40196,118 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
         }, _callee22);
       }))();
     },
-    getCustomer: function getCustomer(flag) {
+    usePoints: function usePoints(e) {
       var _this24 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee23() {
-        var resCnic, _resCnic;
-
+        var resUsagePoints;
         return _regeneratorRuntime().wrap(function _callee23$(_context23) {
           while (1) {
             switch (_context23.prev = _context23.next) {
               case 0:
-                if (!(flag == 'addFormCNIC')) {
-                  _context23.next = 6;
+                if (!e.target.checked) {
+                  _context23.next = 7;
                   break;
                 }
 
-                if (!(_this24.addForm.customerCNIC != '' && _this24.addForm.customerCNIC != 'undefined')) {
-                  _context23.next = 6;
-                  break;
-                }
-
-                _context23.next = 4;
-                return _this24.callApi("post", "booking/getCNIC", {
-                  cnicNumber: _this24.addForm.customerCNIC,
-                  status: flag
+                _context23.next = 3;
+                return _this24.callApi("post", "booking/usagePoints", {
+                  id: _this24.pointsCardId,
+                  points: _this24.pointsCardId
                 });
 
-              case 4:
-                resCnic = _context23.sent;
+              case 3:
+                resUsagePoints = _context23.sent;
 
-                if (resCnic.data) {
-                  _this24.addForm.contact = resCnic.data.contact;
-                  _this24.addForm.customerName = resCnic.data.name;
+                if (resUsagePoints.status == 200) {
+                  _this24.pointsUsage = "You Have " + resUsagePoints.data;
+                  _this24.checkedUsagePoints = true;
+                } else {
+                  _this24.pointsUsage = "";
+                  _this24.addForm.pointsUseInput = "";
+                  _this24.checkedUsagePoints = false;
                 }
 
-              case 6:
-                if (!(flag == 'addFormContact')) {
-                  _context23.next = 12;
-                  break;
-                }
+                _context23.next = 9;
+                break;
 
-                if (!(_this24.addForm.contact != '' && _this24.addForm.contact != 'undefined')) {
-                  _context23.next = 12;
-                  break;
-                }
+              case 7:
+                _this24.pointsUsage = "";
+                _this24.checkedUsagePoints = false;
 
-                _context23.next = 10;
-                return _this24.callApi("post", "booking/getCNIC", {
-                  phoneNumber: _this24.addForm.contact,
-                  status: flag
-                });
-
-              case 10:
-                _resCnic = _context23.sent;
-
-                if (_resCnic.data) {
-                  _this24.addForm.customerCNIC = _resCnic.data.cnic;
-                  _this24.addForm.customerName = _resCnic.data.name;
-                }
-
-              case 12:
+              case 9:
               case "end":
                 return _context23.stop();
             }
           }
         }, _callee23);
+      }))();
+    },
+    getCustomer: function getCustomer(flag) {
+      var _this25 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee24() {
+        var resCnic, _resCnic;
+
+        return _regeneratorRuntime().wrap(function _callee24$(_context24) {
+          while (1) {
+            switch (_context24.prev = _context24.next) {
+              case 0:
+                if (!(flag == 'addFormCNIC')) {
+                  _context24.next = 6;
+                  break;
+                }
+
+                if (!(_this25.addForm.customerCNIC != '' && _this25.addForm.customerCNIC != 'undefined')) {
+                  _context24.next = 6;
+                  break;
+                }
+
+                _context24.next = 4;
+                return _this25.callApi("post", "booking/getCNIC", {
+                  cnicNumber: _this25.addForm.customerCNIC,
+                  status: flag
+                });
+
+              case 4:
+                resCnic = _context24.sent;
+
+                if (resCnic.data) {
+                  _this25.addForm.contact = resCnic.data.contact;
+                  _this25.addForm.customerName = resCnic.data.name;
+                }
+
+              case 6:
+                if (!(flag == 'addFormContact')) {
+                  _context24.next = 12;
+                  break;
+                }
+
+                if (!(_this25.addForm.contact != '' && _this25.addForm.contact != 'undefined')) {
+                  _context24.next = 12;
+                  break;
+                }
+
+                _context24.next = 10;
+                return _this25.callApi("post", "booking/getCNIC", {
+                  phoneNumber: _this25.addForm.contact,
+                  status: flag
+                });
+
+              case 10:
+                _resCnic = _context24.sent;
+
+                if (_resCnic.data) {
+                  _this25.addForm.customerCNIC = _resCnic.data.cnic;
+                  _this25.addForm.customerName = _resCnic.data.name;
+                }
+
+              case 12:
+              case "end":
+                return _context24.stop();
+            }
+          }
+        }, _callee24);
       }))();
     },
     calculateTotal: function calculateTotal() {
@@ -40283,38 +40375,38 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       return Array.from(ticketIds);
     },
     fixLoadedTicketSchedule: function fixLoadedTicketSchedule() {
-      var _this25 = this;
+      var _this26 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee24() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee25() {
         var ticketIds, confirmed, response, message, _message;
 
-        return _regeneratorRuntime().wrap(function _callee24$(_context24) {
+        return _regeneratorRuntime().wrap(function _callee25$(_context25) {
           while (1) {
-            switch (_context24.prev = _context24.next) {
+            switch (_context25.prev = _context25.next) {
               case 0:
-                if (!_this25.fixScheduleLoading) {
-                  _context24.next = 2;
+                if (!_this26.fixScheduleLoading) {
+                  _context25.next = 2;
                   break;
                 }
 
-                return _context24.abrupt("return");
+                return _context25.abrupt("return");
 
               case 2:
-                ticketIds = _this25.loadedSeatTicketIds();
+                ticketIds = _this26.loadedSeatTicketIds();
 
                 if (ticketIds.length) {
-                  _context24.next = 5;
+                  _context25.next = 5;
                   break;
                 }
 
-                return _context24.abrupt("return", swal({
+                return _context25.abrupt("return", swal({
                   title: "No Tickets Found",
                   text: "There are no occupied tickets on the currently loaded seat map.",
                   icon: "info"
                 }));
 
               case 5:
-                _context24.next = 7;
+                _context25.next = 7;
                 return swal({
                   title: "Fix Schedule Date & Time?",
                   text: "Only the ".concat(ticketIds.length, " ticket(s) currently loaded on this seat map will be checked. Seats, fares, passengers and ticket statuses will not change."),
@@ -40324,37 +40416,37 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 });
 
               case 7:
-                confirmed = _context24.sent;
+                confirmed = _context25.sent;
 
                 if (confirmed) {
-                  _context24.next = 10;
+                  _context25.next = 10;
                   break;
                 }
 
-                return _context24.abrupt("return");
+                return _context25.abrupt("return");
 
               case 10:
-                _this25.fixScheduleLoading = true;
-                _context24.prev = 11;
-                _context24.next = 14;
-                return _this25.callApi("post", "booking/schedule/fix-tickets", {
-                  id: _this25.addForm.schedule,
-                  date: _this25.addForm.date,
-                  departureCity: _this25.addForm.departureCity,
-                  destinationCity: _this25.addForm.destinationCity,
-                  departure_time: _this25.addForm.departure_time,
+                _this26.fixScheduleLoading = true;
+                _context25.prev = 11;
+                _context25.next = 14;
+                return _this26.callApi("post", "booking/schedule/fix-tickets", {
+                  id: _this26.addForm.schedule,
+                  date: _this26.addForm.date,
+                  departureCity: _this26.addForm.departureCity,
+                  destinationCity: _this26.addForm.destinationCity,
+                  departure_time: _this26.addForm.departure_time,
                   ticket_ids: ticketIds
                 });
 
               case 14:
-                response = _context24.sent;
+                response = _context25.sent;
 
                 if (!(response && response.status === 200)) {
-                  _context24.next = 21;
+                  _context25.next = 21;
                   break;
                 }
 
-                _context24.next = 18;
+                _context25.next = 18;
                 return swal({
                   title: "Schedule Fixed",
                   text: response.data.message,
@@ -40362,128 +40454,143 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 });
 
               case 18:
-                _context24.next = 20;
-                return _this25.fetchScheduleData();
+                _context25.next = 20;
+                return _this26.fetchScheduleData();
 
               case 20:
-                return _context24.abrupt("return");
+                return _context25.abrupt("return");
 
               case 21:
                 message = response && response.data && response.data.message ? response.data.message : "The loaded tickets could not be updated.";
-                return _context24.abrupt("return", swal({
+                return _context25.abrupt("return", swal({
                   title: "Unable to Fix Schedule",
                   text: message,
                   icon: "error"
                 }));
 
               case 25:
-                _context24.prev = 25;
-                _context24.t0 = _context24["catch"](11);
-                _message = _context24.t0.response && _context24.t0.response.data && _context24.t0.response.data.message ? _context24.t0.response.data.message : "The loaded tickets could not be updated.";
-                return _context24.abrupt("return", swal({
+                _context25.prev = 25;
+                _context25.t0 = _context25["catch"](11);
+                _message = _context25.t0.response && _context25.t0.response.data && _context25.t0.response.data.message ? _context25.t0.response.data.message : "The loaded tickets could not be updated.";
+                return _context25.abrupt("return", swal({
                   title: "Unable to Fix Schedule",
                   text: _message,
                   icon: "error"
                 }));
 
               case 29:
-                _context24.prev = 29;
-                _this25.fixScheduleLoading = false;
-                return _context24.finish(29);
+                _context25.prev = 29;
+                _this26.fixScheduleLoading = false;
+                return _context25.finish(29);
 
               case 32:
               case "end":
-                return _context24.stop();
+                return _context25.stop();
             }
           }
-        }, _callee24, null, [[11, 25, 29, 32]]);
+        }, _callee25, null, [[11, 25, 29, 32]]);
       }))();
     },
     fetchScheduleData: function fetchScheduleData() {
-      var _this26 = this;
+      var _this27 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee25() {
-        var resSelected, message, i, j, terminalSeats, restDiscount, resFetchDiscountSurcharge, responseEltDetails, resFetchOverIssueSeat;
-        return _regeneratorRuntime().wrap(function _callee25$(_context25) {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee26() {
+        var requestId, terminalId, isCurrent, resSelected, message, i, j, terminalSeats, restDiscount, resFetchDiscountSurcharge, responseEltDetails, resFetchOverIssueSeat;
+        return _regeneratorRuntime().wrap(function _callee26$(_context26) {
           while (1) {
-            switch (_context25.prev = _context25.next) {
+            switch (_context26.prev = _context26.next) {
               case 0:
-                if (!(_this26.addForm.terminalId == 0 && _this26.$store.state.user.terminal_id == null)) {
-                  _context25.next = 2;
+                requestId = ++_this27.seatMapRequest;
+                terminalId = _this27.addForm.terminalId;
+
+                isCurrent = function isCurrent() {
+                  return requestId === _this27.seatMapRequest && String(terminalId) === String(_this27.addForm.terminalId);
+                };
+
+                if (!(_this27.addForm.terminalId == 0 && _this27.$store.state.user.terminal_id == null)) {
+                  _context26.next = 5;
                   break;
                 }
 
-                return _context25.abrupt("return", swal({
+                return _context26.abrupt("return", swal({
                   title: "Required!",
                   text: "Terminal is Required! Please Select it From DropDown or Assign Terminal to your Account",
                   icon: "error",
                   timer: 2000
                 }));
 
-              case 2:
-                _this26.getSchedule = true;
+              case 5:
+                _this27.getSchedule = true;
 
-                _this26.resetArrays();
+                _this27.resetArrays();
 
-                _this26.schedule = [];
-                _this26.addForm.otp_valid = false;
-                _this26.addForm.otp = "";
-                _this26.addForm.otp_cnic = "";
-                _this26.addForm.customerCNIC = "";
-                _this26.pointsUsage = "";
-                _this26.checkedUsagePoints = false;
-                _this26.hideCheckBox = false;
-                _this26.haveLabel = false;
-                _this26.addForm.customerName = "";
-                _this26.addForm.contact = "";
-                _this26.addForm.flag = 0;
-                _this26.addForm.alreadyBookedId = [];
-                _this26.addForm.reservedFare = [];
-                _this26.addForm.advanceSeatClass = [];
-                _this26.addForm.remarks = "";
-                _this26.addForm.totalFare = 0;
-                _this26.selectedSeats = [];
-                _this26.selectedSeatsFare = [];
-                _this26.selectedSeatsClass = [];
-                _this26.selectedOverIssueSeats = [];
-                _this26.addForm.selectedSeats = [];
-                _this26.addForm.selectedSeatsFare = [];
-                _this26.addForm.selectedSeatsClass = [];
-                _this26.addForm.totalAmount = 0;
-                _this26.addForm.discount = '';
-                _this26.advanceSeat = [];
-                _this26.validationErrors = [];
-                _this26.loading = true;
-                _this26.showBookingDiv = false;
-                _this26.checkedUsagePoints = false;
+                _this27.schedule = [];
+                _this27.addForm.otp_valid = false;
+                _this27.addForm.otp = "";
+                _this27.addForm.otp_cnic = "";
+                _this27.addForm.customerCNIC = "";
+                _this27.pointsUsage = "";
+                _this27.checkedUsagePoints = false;
+                _this27.hideCheckBox = false;
+                _this27.haveLabel = false;
+                _this27.addForm.customerName = "";
+                _this27.addForm.contact = "";
+                _this27.addForm.flag = 0;
+                _this27.addForm.alreadyBookedId = [];
+                _this27.addForm.reservedFare = [];
+                _this27.addForm.advanceSeatClass = [];
+                _this27.addForm.remarks = "";
+                _this27.addForm.totalFare = 0;
+                _this27.selectedSeats = [];
+                _this27.selectedSeatsFare = [];
+                _this27.selectedSeatsClass = [];
+                _this27.selectedOverIssueSeats = [];
+                _this27.addForm.selectedSeats = [];
+                _this27.addForm.selectedSeatsFare = [];
+                _this27.addForm.selectedSeatsClass = [];
+                _this27.addForm.totalAmount = 0;
+                _this27.addForm.discount = '';
+                _this27.advanceSeat = [];
+                _this27.validationErrors = [];
+                _this27.loading = true;
+                _this27.showBookingDiv = false;
+                _this27.checkedUsagePoints = false;
 
-                if (!(_this26.addForm.schedule != 0 && _this26.addForm.date && _this26.addForm.departureCity != 0 && _this26.addForm.destinationCity != 0)) {
-                  _context25.next = 89;
+                if (!(_this27.addForm.schedule != 0 && _this27.addForm.date && _this27.addForm.departureCity != 0 && _this27.addForm.destinationCity != 0)) {
+                  _context26.next = 106;
                   break;
                 }
 
-                _context25.next = 38;
-                return _this26.callApi("post", "booking/schedule/selected", {
-                  id: _this26.addForm.schedule,
-                  schedule_detail_id: _this26.addForm.id,
-                  date: _this26.addForm.date,
-                  departureCity: _this26.addForm.departureCity,
-                  destinationCity: _this26.addForm.destinationCity,
-                  dropTerminal: _this26.addForm.terminalId,
-                  departure_time: _this26.addForm.departure_time
+                _context26.next = 41;
+                return _this27.callApi("post", "booking/schedule/selected", {
+                  id: _this27.addForm.schedule,
+                  schedule_detail_id: _this27.addForm.id,
+                  date: _this27.addForm.date,
+                  departureCity: _this27.addForm.departureCity,
+                  destinationCity: _this27.addForm.destinationCity,
+                  dropTerminal: _this27.addForm.terminalId,
+                  departure_time: _this27.addForm.departure_time
                 });
 
-              case 38:
-                resSelected = _context25.sent;
+              case 41:
+                resSelected = _context26.sent;
 
-                if (!(resSelected.status != 200)) {
-                  _context25.next = 47;
+                if (isCurrent()) {
+                  _context26.next = 44;
                   break;
                 }
 
-                _this26.loading = false;
-                _this26.showBookingDiv = false;
-                _this26.getSchedule = false;
+                return _context26.abrupt("return");
+
+              case 44:
+                if (!(resSelected.status != 200)) {
+                  _context26.next = 52;
+                  break;
+                }
+
+                _this27.loading = false;
+                _this27.showBookingDiv = false;
+                _this27.getSchedule = false;
                 message = "Unable to load the seat map for the selected bus class.";
 
                 if (resSelected.status == 422 && resSelected.data && resSelected.data.errors) {
@@ -40497,147 +40604,192 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   text: message,
                   icon: "error"
                 });
-                return _context25.abrupt("return");
+                return _context26.abrupt("return");
 
-              case 47:
+              case 52:
                 if (resSelected.status == 200) {
-                  _this26.loading = false;
-                  _this26.showBookingDiv = true;
-                  _this26.schedule = resSelected.data;
-                  _this26.addForm.departure_time = resSelected.data.selected_departure_time || _this26.addForm.departure_time;
-                  _this26.totalSeats = 0;
-                  _this26.BusNo = resSelected.data.bus_no;
-                  _this26.totalSeatsBooked = 0;
-                  _this26.auth_terminal = resSelected.data.auth_terminal;
-                  _this26.totalSeatsIssued = 0;
-                  _this26.totalSeatsAvailable = 0;
+                  _this27.loading = false;
+                  _this27.showBookingDiv = true;
+                  _this27.schedule = resSelected.data;
+                  _this27.addForm.departure_time = resSelected.data.selected_departure_time || _this27.addForm.departure_time;
+                  _this27.totalSeats = 0;
+                  _this27.BusNo = resSelected.data.bus_no;
+                  _this27.totalSeatsBooked = 0;
+                  _this27.auth_terminal = resSelected.data.auth_terminal;
+                  _this27.totalSeatsIssued = 0;
+                  _this27.totalSeatsAvailable = 0;
 
                   for (i = 0; i < resSelected.data.bus_class.seat_map.length; i++) {
                     for (j = 0; j < resSelected.data.bus_class.seat_map[i].length; j++) {
                       if (resSelected.data.bus_class.seat_map[i][j].hasOwnProperty("seatNo") && resSelected.data.bus_class.seat_map[i][j].type !== "not_for_sale") {
-                        _this26.totalSeats++;
+                        _this27.totalSeats++;
                       }
 
                       if (resSelected.data.bus_class.seat_map[i][j].type == 'booked') {
-                        _this26.totalSeatsBooked++;
+                        _this27.totalSeatsBooked++;
                       }
 
                       if (resSelected.data.bus_class.seat_map[i][j].type == 'advance booking') {
-                        _this26.totalSeatsIssued++;
+                        _this27.totalSeatsIssued++;
                       }
                     }
                   }
 
-                  _this26.totalSeatsAvailable = _this26.totalSeats - (_this26.totalSeatsBooked + _this26.totalSeatsIssued);
+                  _this27.totalSeatsAvailable = _this27.totalSeats - (_this27.totalSeatsBooked + _this27.totalSeatsIssued);
                 }
 
-                _this26.addForm.customerCNIC = "";
-                _this26.addForm.customerName = "";
-                _this26.addForm.contact = "";
-                _this26.addForm.flag = 0;
-                _this26.addForm.alreadyBookedId = [];
-                _this26.addForm.reservedFare = [];
-                _this26.addForm.advanceSeatClass = [];
-                _this26.addForm.remarks = "";
-                _this26.addForm.totalFare = 0;
-                _this26.selectedSeats = [];
-                _this26.selectedSeatsFare = [];
-                _this26.selectedSeatsClass = [];
-                _this26.addForm.selectedSeatsFare = [];
-                _this26.selectedBookedSeats = [];
-                _this26.selectedOverIssueSeats = [];
-                _this26.addForm.selectedSeatsClass = [];
-                _this26.addForm.totalAmount = 0;
-                _this26.addForm.discount = '';
-                _context25.next = 68;
-                return _this26.callApi("post", "booking/terminal/seats", {
-                  terminal_id: _this26.$store.state.user.terminal_id
+                _this27.addForm.customerCNIC = "";
+                _this27.addForm.customerName = "";
+                _this27.addForm.contact = "";
+                _this27.addForm.flag = 0;
+                _this27.addForm.alreadyBookedId = [];
+                _this27.addForm.reservedFare = [];
+                _this27.addForm.advanceSeatClass = [];
+                _this27.addForm.remarks = "";
+                _this27.addForm.totalFare = 0;
+                _this27.selectedSeats = [];
+                _this27.selectedSeatsFare = [];
+                _this27.selectedSeatsClass = [];
+                _this27.addForm.selectedSeatsFare = [];
+                _this27.selectedBookedSeats = [];
+                _this27.selectedOverIssueSeats = [];
+                _this27.addForm.selectedSeatsClass = [];
+                _this27.addForm.totalAmount = 0;
+                _this27.addForm.discount = '';
+                _context26.next = 73;
+                return _this27.callApi("post", "booking/terminal/seats", {
+                  terminal_id: terminalId
                 });
 
-              case 68:
-                terminalSeats = _context25.sent;
-                _context25.next = 71;
-                return _this26.callApi("post", "booking/schedule/terminal/discount/fetch", {
-                  id: _this26.addForm.schedule,
-                  date: _this26.addForm.date,
-                  departureCity: _this26.addForm.departureCity,
-                  destinationCity: _this26.addForm.destinationCity,
-                  dropTerminal: _this26.addForm.terminalId
+              case 73:
+                terminalSeats = _context26.sent;
+
+                if (isCurrent()) {
+                  _context26.next = 76;
+                  break;
+                }
+
+                return _context26.abrupt("return");
+
+              case 76:
+                _context26.next = 78;
+                return _this27.callApi("post", "booking/schedule/terminal/discount/fetch", {
+                  id: _this27.addForm.schedule,
+                  date: _this27.addForm.date,
+                  departureCity: _this27.addForm.departureCity,
+                  destinationCity: _this27.addForm.destinationCity,
+                  dropTerminal: _this27.addForm.terminalId
                 });
 
-              case 71:
-                restDiscount = _context25.sent;
-                _context25.next = 74;
-                return _this26.callApi("post", "booking/discount/surcharge/fetch", {
-                  schedule_id: _this26.addForm.schedule
+              case 78:
+                restDiscount = _context26.sent;
+
+                if (isCurrent()) {
+                  _context26.next = 81;
+                  break;
+                }
+
+                return _context26.abrupt("return");
+
+              case 81:
+                _context26.next = 83;
+                return _this27.callApi("post", "booking/discount/surcharge/fetch", {
+                  schedule_id: _this27.addForm.schedule,
+                  dropTerminal: terminalId
                 });
 
-              case 74:
-                resFetchDiscountSurcharge = _context25.sent;
-                _context25.next = 77;
-                return _this26.callApi("post", "booking/booked/seats/elt/detail", {
-                  id: _this26.addForm.schedule,
-                  date: _this26.addForm.date,
-                  departureCity: _this26.addForm.departureCity,
-                  destinationCity: _this26.addForm.destinationCity
+              case 83:
+                resFetchDiscountSurcharge = _context26.sent;
+
+                if (isCurrent()) {
+                  _context26.next = 86;
+                  break;
+                }
+
+                return _context26.abrupt("return");
+
+              case 86:
+                _context26.next = 88;
+                return _this27.callApi("post", "booking/booked/seats/elt/detail", {
+                  id: _this27.addForm.schedule,
+                  date: _this27.addForm.date,
+                  departureCity: _this27.addForm.departureCity,
+                  destinationCity: _this27.addForm.destinationCity
                 });
 
-              case 77:
-                responseEltDetails = _context25.sent;
-                _context25.next = 80;
-                return _this26.callApi("post", "booking/fetch/over/issue/seat", {
-                  id: _this26.addForm.schedule,
-                  date: _this26.addForm.date,
-                  departureCity: _this26.addForm.departureCity,
-                  destinationCity: _this26.addForm.destinationCity
+              case 88:
+                responseEltDetails = _context26.sent;
+
+                if (isCurrent()) {
+                  _context26.next = 91;
+                  break;
+                }
+
+                return _context26.abrupt("return");
+
+              case 91:
+                _context26.next = 93;
+                return _this27.callApi("post", "booking/fetch/over/issue/seat", {
+                  id: _this27.addForm.schedule,
+                  date: _this27.addForm.date,
+                  departureCity: _this27.addForm.departureCity,
+                  destinationCity: _this27.addForm.destinationCity
                 });
 
-              case 80:
-                resFetchOverIssueSeat = _context25.sent;
+              case 93:
+                resFetchOverIssueSeat = _context26.sent;
 
+                if (isCurrent()) {
+                  _context26.next = 96;
+                  break;
+                }
+
+                return _context26.abrupt("return");
+
+              case 96:
                 if (resFetchOverIssueSeat.status == 200) {
-                  _this26.overIssueSeatsRevert = resFetchOverIssueSeat.data;
+                  _this27.overIssueSeatsRevert = resFetchOverIssueSeat.data;
 
                   if (resFetchOverIssueSeat.data.length == 0) {
-                    _this26.closeOverIssueDetail();
+                    _this27.closeOverIssueDetail();
                   }
                 } else {
                   console.log(resFetchOverIssueSeat);
                 }
 
                 if (responseEltDetails.status == 200) {
-                  _this26.eltDetailsModel = responseEltDetails.data;
+                  _this27.eltDetailsModel = responseEltDetails.data;
                 } else if (responseEltDetails.status == 204) {
-                  _this26.eltDetailsModel = [];
+                  _this27.eltDetailsModel = [];
                 } // Fetch Discount and Surcharge  against schedule
 
 
                 if (resFetchDiscountSurcharge.status == 200) {
-                  _this26.appliedDiscount = resFetchDiscountSurcharge.data.discount ? resFetchDiscountSurcharge.data.discount.type == 'percentage' ? resFetchDiscountSurcharge.data.discount.percentage + '%' : resFetchDiscountSurcharge.data.discount.flat : 'N/A';
-                  _this26.appliedSurcharge = resFetchDiscountSurcharge.data.surcharge ? resFetchDiscountSurcharge.data.surcharge.type == 'percentage' ? resFetchDiscountSurcharge.data.surcharge.percentage + '%' : resFetchDiscountSurcharge.data.surcharge.flat : 'N/A';
+                  _this27.appliedDiscount = resFetchDiscountSurcharge.data.discount ? resFetchDiscountSurcharge.data.discount.type == 'percentage' ? resFetchDiscountSurcharge.data.discount.percentage + '%' : resFetchDiscountSurcharge.data.discount.flat : 'N/A';
+                  _this27.appliedSurcharge = resFetchDiscountSurcharge.data.surcharge ? resFetchDiscountSurcharge.data.surcharge.type == 'percentage' ? resFetchDiscountSurcharge.data.surcharge.percentage + '%' : resFetchDiscountSurcharge.data.surcharge.flat : 'N/A';
                 }
 
                 if (restDiscount.status == 200) {
-                  _this26.terminalDiscount = restDiscount.data.discount ? restDiscount.data.discount + '%' : 'N/A';
+                  _this27.terminalDiscount = restDiscount.data.discount ? restDiscount.data.discount + '%' : 'N/A';
                 }
 
                 if (terminalSeats.status == 200) {
-                  _this26.allowedSeats = terminalSeats.data;
+                  _this27.allowedSeats = terminalSeats.data;
                 } else if (terminalSeats.status == 204) {
-                  _this26.allowedSeats = 0;
+                  _this27.allowedSeats = 0;
                 }
 
-                if (resSelected.status == 500 && _this26.addForm.schedule == 0) {
-                  _this26.getSchedule = false;
-                  _this26.loading = true;
-                  _this26.showBookingDiv = false;
+                if (resSelected.status == 500 && _this27.addForm.schedule == 0) {
+                  _this27.getSchedule = false;
+                  _this27.loading = true;
+                  _this27.showBookingDiv = false;
                 }
 
                 if (resSelected.status == 422) {
                   (function () {
-                    _this26.getSchedule = false;
-                    _this26.showBookingDiv = false;
-                    _this26.loading = false;
+                    _this27.getSchedule = false;
+                    _this27.showBookingDiv = false;
+                    _this27.loading = false;
                     var errorContent = "";
                     var count = 0;
 
@@ -40655,31 +40807,37 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   })();
                 }
 
-                _this26.getSchedule = false;
+                _this27.getSchedule = false;
+                _context26.next = 108;
+                break;
 
-              case 89:
+              case 106:
+                _this27.loading = false;
+                _this27.getSchedule = false;
+
+              case 108:
               case "end":
-                return _context25.stop();
+                return _context26.stop();
             }
           }
-        }, _callee25);
+        }, _callee26);
       }))();
     },
     revertDropSchedule: function revertDropSchedule() {
-      var _this27 = this;
+      var _this28 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee26() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee27() {
         var data, revertDropSchedule;
-        return _regeneratorRuntime().wrap(function _callee26$(_context26) {
+        return _regeneratorRuntime().wrap(function _callee27$(_context27) {
           while (1) {
-            switch (_context26.prev = _context26.next) {
+            switch (_context27.prev = _context27.next) {
               case 0:
-                if (!(_this27.addForm.departureCity == 0)) {
-                  _context26.next = 2;
+                if (!(_this28.addForm.departureCity == 0)) {
+                  _context27.next = 2;
                   break;
                 }
 
-                return _context26.abrupt("return", swal({
+                return _context27.abrupt("return", swal({
                   title: "Required!",
                   text: "Please Select Departure City",
                   icon: "error",
@@ -40687,12 +40845,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 2:
-                if (!(_this27.addForm.destinationCity == 0)) {
-                  _context26.next = 4;
+                if (!(_this28.addForm.destinationCity == 0)) {
+                  _context27.next = 4;
                   break;
                 }
 
-                return _context26.abrupt("return", swal({
+                return _context27.abrupt("return", swal({
                   title: "Required!",
                   text: "Please Select Destination City",
                   icon: "error",
@@ -40700,12 +40858,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 4:
-                if (_this27.addForm.date) {
-                  _context26.next = 6;
+                if (_this28.addForm.date) {
+                  _context27.next = 6;
                   break;
                 }
 
-                return _context26.abrupt("return", swal({
+                return _context27.abrupt("return", swal({
                   title: "Required!",
                   text: "Date is Required",
                   icon: "error",
@@ -40713,12 +40871,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 6:
-                if (!(_this27.addForm.schedule == 0)) {
-                  _context26.next = 8;
+                if (!(_this28.addForm.schedule == 0)) {
+                  _context27.next = 8;
                   break;
                 }
 
-                return _context26.abrupt("return", swal({
+                return _context27.abrupt("return", swal({
                   title: "Required!",
                   text: "Departure Time is Required",
                   icon: "error",
@@ -40727,22 +40885,22 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 8:
                 data = {
-                  departure_city_id: _this27.addForm.departureCity,
-                  destination_city_id: _this27.addForm.destinationCity,
-                  date: _this27.addForm.date,
-                  schedule_id: _this27.addForm.schedule
+                  departure_city_id: _this28.addForm.departureCity,
+                  destination_city_id: _this28.addForm.destinationCity,
+                  date: _this28.addForm.date,
+                  schedule_id: _this28.addForm.schedule
                 };
-                _this27.revertScheduleButton = true;
-                _context26.next = 12;
-                return _this27.callApi("post", "booking/revertDropSchedule", data);
+                _this28.revertScheduleButton = true;
+                _context27.next = 12;
+                return _this28.callApi("post", "booking/revertDropSchedule", data);
 
               case 12:
-                revertDropSchedule = _context26.sent;
+                revertDropSchedule = _context27.sent;
 
                 if (revertDropSchedule.status == 200) {
-                  _this27.revertScheduleButton = false;
+                  _this28.revertScheduleButton = false;
 
-                  _this27.busDropCheck();
+                  _this28.busDropCheck();
 
                   swal({
                     title: "Success",
@@ -40751,12 +40909,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                     timer: 2000
                   });
 
-                  _this27.busDropCheck();
+                  _this28.busDropCheck();
                 }
 
                 if (revertDropSchedule.status == 422) {
                   (function () {
-                    _this27.revertScheduleButton = false;
+                    _this28.revertScheduleButton = false;
                     var errorContent = "";
                     var count = 0;
 
@@ -40776,10 +40934,10 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 15:
               case "end":
-                return _context26.stop();
+                return _context27.stop();
             }
           }
-        }, _callee26);
+        }, _callee27);
       }))();
     },
     scheduleDrop: function scheduleDrop() {
@@ -40829,99 +40987,99 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       $('#dropSchedule').modal('show');
     },
     busDropCheck: function busDropCheck() {
-      var _this28 = this;
+      var _this29 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee27() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee28() {
         var requestId, resDropCheck;
-        return _regeneratorRuntime().wrap(function _callee27$(_context27) {
+        return _regeneratorRuntime().wrap(function _callee28$(_context28) {
           while (1) {
-            switch (_context27.prev = _context27.next) {
+            switch (_context28.prev = _context28.next) {
               case 0:
-                requestId = ++_this28.dropCheckRequestId;
-                _this28.droppedSchedule = null;
-                _this28.firstScheduleDrop = null;
-                _this28.dropHistory = [];
-                _this28.hideDivButtonsDrop = true;
-                _context27.next = 7;
-                return _this28.callApi("post", "booking/schedule/dropCheck", {
-                  id: _this28.addForm.schedule,
-                  date: _this28.addForm.date,
-                  departureCity: _this28.addForm.departureCity,
-                  destinationCity: _this28.addForm.destinationCity,
-                  departure_time: _this28.addForm.departure_time
+                requestId = ++_this29.dropCheckRequestId;
+                _this29.droppedSchedule = null;
+                _this29.firstScheduleDrop = null;
+                _this29.dropHistory = [];
+                _this29.hideDivButtonsDrop = true;
+                _context28.next = 7;
+                return _this29.callApi("post", "booking/schedule/dropCheck", {
+                  id: _this29.addForm.schedule,
+                  date: _this29.addForm.date,
+                  departureCity: _this29.addForm.departureCity,
+                  destinationCity: _this29.addForm.destinationCity,
+                  departure_time: _this29.addForm.departure_time
                 });
 
               case 7:
-                resDropCheck = _context27.sent;
+                resDropCheck = _context28.sent;
 
-                if (!(requestId !== _this28.dropCheckRequestId)) {
-                  _context27.next = 10;
+                if (!(requestId !== _this29.dropCheckRequestId)) {
+                  _context28.next = 10;
                   break;
                 }
 
-                return _context27.abrupt("return");
+                return _context28.abrupt("return");
 
               case 10:
                 if (resDropCheck.status == 200) {
-                  _this28.firstScheduleDrop = resDropCheck.data.firstDrop || null;
-                  _this28.dropHistory = resDropCheck.data.dropHistory || [];
+                  _this29.firstScheduleDrop = resDropCheck.data.firstDrop || null;
+                  _this29.dropHistory = resDropCheck.data.dropHistory || [];
 
                   if (resDropCheck.data.checkDrop) {
-                    _this28.droppedSchedule = resDropCheck.data.checkDrop;
-                    _this28.hideDivButtonsDrop = false;
+                    _this29.droppedSchedule = resDropCheck.data.checkDrop;
+                    _this29.hideDivButtonsDrop = false;
                   } else {
-                    _this28.hideDivButtonsDrop = true;
-                    _this28.droppedSchedule = null;
+                    _this29.hideDivButtonsDrop = true;
+                    _this29.droppedSchedule = null;
                   }
                 }
 
               case 11:
               case "end":
-                return _context27.stop();
+                return _context28.stop();
             }
           }
-        }, _callee27);
+        }, _callee28);
       }))();
     },
     fetchReScheduleData: function fetchReScheduleData() {
-      var _this29 = this;
+      var _this30 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee28() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee29() {
         var res;
-        return _regeneratorRuntime().wrap(function _callee28$(_context28) {
+        return _regeneratorRuntime().wrap(function _callee29$(_context29) {
           while (1) {
-            switch (_context28.prev = _context28.next) {
+            switch (_context29.prev = _context29.next) {
               case 0:
-                _this29.reScheduleSeatMap = [];
-                _this29.reScheduleSchedule = '';
-                _this29.reScheduleDepart = '';
-                _this29.reScheduleDest = '';
-                _this29.reScheduleDate = '';
+                _this30.reScheduleSeatMap = [];
+                _this30.reScheduleSchedule = '';
+                _this30.reScheduleDepart = '';
+                _this30.reScheduleDest = '';
+                _this30.reScheduleDate = '';
 
-                _this29.resetRescheduleSelection();
+                _this30.resetRescheduleSelection();
 
-                _this29.seatMapReschedule = false;
+                _this30.seatMapReschedule = false;
 
-                if (_this29.rescheduleData.rescheduleSchedule == 0) {
-                  _this29.seatMapReschedule = false;
+                if (_this30.rescheduleData.rescheduleSchedule == 0) {
+                  _this30.seatMapReschedule = false;
                 }
 
-                _context28.next = 10;
-                return _this29.callApi("post", "booking/schedule/selected", {
-                  id: _this29.rescheduleData.rescheduleSchedule,
-                  date: _this29.rescheduleData.rescheduleDate,
-                  departureCity: parseInt(_this29.rescheduleData.dataDepartureCity),
-                  destinationCity: _this29.rescheduleData.rescheduleDestinationCity,
-                  dropTerminal: _this29.addForm.terminalId,
-                  departure_time: _this29.rescheduleData.departure_time
+                _context29.next = 10;
+                return _this30.callApi("post", "booking/schedule/selected", {
+                  id: _this30.rescheduleData.rescheduleSchedule,
+                  date: _this30.rescheduleData.rescheduleDate,
+                  departureCity: parseInt(_this30.rescheduleData.dataDepartureCity),
+                  destinationCity: _this30.rescheduleData.rescheduleDestinationCity,
+                  dropTerminal: _this30.addForm.terminalId,
+                  departure_time: _this30.rescheduleData.departure_time
                 });
 
               case 10:
-                res = _context28.sent;
+                res = _context29.sent;
 
                 if (res.status == 200) {
-                  _this29.seatMapReschedule = true;
-                  _this29.reScheduleSeatMap = res.data;
+                  _this30.seatMapReschedule = true;
+                  _this30.reScheduleSeatMap = res.data;
                 } else {
                   if (res.status == 422) {
                     (function () {
@@ -40945,10 +41103,10 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 12:
               case "end":
-                return _context28.stop();
+                return _context29.stop();
             }
           }
-        }, _callee28);
+        }, _callee29);
       }))();
     },
     resetRescheduleSelection: function resetRescheduleSelection() {
@@ -40960,24 +41118,24 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       this.rescheduleRefundAmount = 0;
     },
     selectSeat: function selectSeat(row, col, seatNo, fare, colClass) {
-      var _this30 = this;
+      var _this31 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee29() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee30() {
         var index, _index, _index2, _index3;
 
-        return _regeneratorRuntime().wrap(function _callee29$(_context29) {
+        return _regeneratorRuntime().wrap(function _callee30$(_context30) {
           while (1) {
-            switch (_context29.prev = _context29.next) {
+            switch (_context30.prev = _context30.next) {
               case 0:
-                _this30.validationErrors = [];
-                _this30.runUpdateFun = true;
+                _this31.validationErrors = [];
+                _this31.runUpdateFun = true;
 
-                if (!(_this30.addForm.oldBookings == 1 && !_this30.schedule.bus_class.seat_map[row][col].type)) {
-                  _context29.next = 4;
+                if (!(_this31.addForm.oldBookings == 1 && !_this31.schedule.bus_class.seat_map[row][col].type)) {
+                  _context30.next = 4;
                   break;
                 }
 
-                return _context29.abrupt("return", swal({
+                return _context30.abrupt("return", swal({
                   title: "Ops",
                   text: "Please Select Already Booked Seat",
                   icon: "error",
@@ -40985,247 +41143,82 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 4:
-                if (!(_this30.schedule.bus_class.seat_map[row][col].type && _this30.selectedSeats.length == 0)) {
-                  _context29.next = 11;
+                if (!(_this31.schedule.bus_class.seat_map[row][col].type && _this31.selectedSeats.length == 0)) {
+                  _context30.next = 11;
                   break;
                 }
 
-                index = _this30.selectedBookedSeats.indexOf(seatNo);
+                index = _this31.selectedBookedSeats.indexOf(seatNo);
 
                 if (index != -1) {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = false;
+                  _this31.schedule.bus_class.seat_map[row][col].selected = false;
 
-                  _this30.selectedBookedSeats.splice(index, 1);
+                  _this31.selectedBookedSeats.splice(index, 1);
 
-                  _this30.checkSameType.splice(index, 1);
+                  _this31.checkSameType.splice(index, 1);
 
-                  _this30.bookedSeats = _this30.bookedSeats.filter(function (seat) {
+                  _this31.bookedSeats = _this31.bookedSeats.filter(function (seat) {
                     if (seat.seatNo != seatNo) {
                       return seat;
                     }
                   });
-                  _this30.addForm.totalFare -= parseFloat(_this30.schedule.bus_class.seat_map[row][col].fare);
+                  _this31.addForm.totalFare -= parseFloat(_this31.schedule.bus_class.seat_map[row][col].fare);
                 } else {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = true;
+                  _this31.schedule.bus_class.seat_map[row][col].selected = true;
 
-                  _this30.checkSameType.push(_this30.schedule.bus_class.seat_map[row][col].type);
+                  _this31.checkSameType.push(_this31.schedule.bus_class.seat_map[row][col].type);
 
-                  _this30.selectedBookedSeats.push(seatNo);
+                  _this31.selectedBookedSeats.push(seatNo);
 
-                  _this30.bookedSeats.push(_this30.schedule.bus_class.seat_map[row][col]);
+                  _this31.bookedSeats.push(_this31.schedule.bus_class.seat_map[row][col]);
 
-                  _this30.addForm.totalFare += parseFloat(_this30.schedule.bus_class.seat_map[row][col].fare);
+                  _this31.addForm.totalFare += parseFloat(_this31.schedule.bus_class.seat_map[row][col].fare);
                 }
 
-                _this30.addForm.totalAmount = _this30.addForm.totalFare;
-                _this30.addForm.selectedBookedSeats = _this30.selectedBookedSeats;
-                _context29.next = 24;
+                _this31.addForm.totalAmount = _this31.addForm.totalFare;
+                _this31.addForm.selectedBookedSeats = _this31.selectedBookedSeats;
+                _context30.next = 24;
                 break;
 
               case 11:
-                if (!(!_this30.schedule.bus_class.seat_map[row][col].type && _this30.selectedBookedSeats.length == 0)) {
-                  _context29.next = 20;
+                if (!(!_this31.schedule.bus_class.seat_map[row][col].type && _this31.selectedBookedSeats.length == 0)) {
+                  _context30.next = 20;
                   break;
                 }
 
-                _index = _this30.selectedSeats.indexOf(seatNo);
+                _index = _this31.selectedSeats.indexOf(seatNo);
 
                 if (_index != -1) {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = false;
+                  _this31.schedule.bus_class.seat_map[row][col].selected = false;
 
-                  _this30.selectedSeats.splice(_index, 1);
+                  _this31.selectedSeats.splice(_index, 1);
 
-                  _this30.selectedSeatsFare.splice(_index, 1);
+                  _this31.selectedSeatsFare.splice(_index, 1);
 
-                  _this30.selectedSeatsClass.splice(_index, 1);
+                  _this31.selectedSeatsClass.splice(_index, 1);
 
-                  _this30.addForm.totalFare -= _this30.schedule.bus_class.seat_map[row][col].fare;
+                  _this31.addForm.totalFare -= _this31.schedule.bus_class.seat_map[row][col].fare;
                 } else {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = true;
+                  _this31.schedule.bus_class.seat_map[row][col].selected = true;
 
-                  _this30.selectedSeats.push(seatNo);
+                  _this31.selectedSeats.push(seatNo);
 
-                  _this30.selectedSeatsFare.push(fare);
+                  _this31.selectedSeatsFare.push(fare);
 
-                  _this30.selectedSeatsClass.push(colClass);
+                  _this31.selectedSeatsClass.push(colClass);
 
-                  _this30.addForm.totalFare += _this30.schedule.bus_class.seat_map[row][col].fare;
+                  _this31.addForm.totalFare += _this31.schedule.bus_class.seat_map[row][col].fare;
                 }
 
-                _this30.addForm.totalAmount = _this30.addForm.totalFare;
-                _this30.addForm.selectedSeats = _this30.selectedSeats;
-                _this30.addForm.selectedSeatsFare = _this30.selectedSeatsFare;
-                _this30.addForm.selectedSeatsClass = _this30.selectedSeatsClass;
-                _context29.next = 24;
+                _this31.addForm.totalAmount = _this31.addForm.totalFare;
+                _this31.addForm.selectedSeats = _this31.selectedSeats;
+                _this31.addForm.selectedSeatsFare = _this31.selectedSeatsFare;
+                _this31.addForm.selectedSeatsClass = _this31.selectedSeatsClass;
+                _context30.next = 24;
                 break;
 
               case 20:
-                _this30.runUpdateFun = false;
-
-                _this30.fetchScheduleData();
-
-                _this30.resetArrays();
-
-                return _context29.abrupt("return", swal({
-                  title: "Oops",
-                  text: "Invalid Seat Combination",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 24:
-                if (!(_this30.schedule.bus_class.seat_map[row][col].over_issue && _this30.selectedOverIssueSeats.length == 0)) {
-                  _context29.next = 30;
-                  break;
-                }
-
-                _index2 = _this30.selectedBookedOverIssueSeats.indexOf(seatNo);
-
-                if (_index2 != -1) {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = false;
-
-                  _this30.selectedBookedOverIssueSeats.splice(_index2, 1);
-
-                  _this30.bookedOverIssueSeats = _this30.bookedOverIssueSeats.filter(function (seat) {
-                    if (seat.seatNo != seatNo) {
-                      return seat;
-                    }
-                  });
-                } else {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = true;
-
-                  _this30.selectedBookedOverIssueSeats.push(seatNo);
-
-                  _this30.bookedOverIssueSeats.push(_this30.schedule.bus_class.seat_map[row][col]);
-                }
-
-                _this30.addForm.selectedBookedOverIssueSeats = _this30.selectedBookedOverIssueSeats;
-                _context29.next = 40;
-                break;
-
-              case 30:
-                if (!(!_this30.schedule.bus_class.seat_map[row][col].over_issue && _this30.selectedBookedOverIssueSeats.length == 0)) {
-                  _context29.next = 36;
-                  break;
-                }
-
-                _index3 = _this30.selectedOverIssueSeats.indexOf(seatNo);
-
-                if (_index3 != -1) {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = false;
-
-                  _this30.selectedOverIssueSeats.splice(_index3, 1);
-                } else {
-                  _this30.schedule.bus_class.seat_map[row][col].selected = true;
-
-                  _this30.selectedOverIssueSeats.push(seatNo);
-                }
-
-                _this30.addForm.selectedOverIssueSeats = _this30.selectedOverIssueSeats;
-                _context29.next = 40;
-                break;
-
-              case 36:
-                _this30.runUpdateFun = false;
-
-                _this30.fetchScheduleData();
-
-                _this30.resetArrays();
-
-                return _context29.abrupt("return", swal({
-                  title: "Oops",
-                  text: "Invalid Seat Combination",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 40:
-                // 🔁 If all seats are unselected → reset checkbox
-                if (!_this30.hasAnySeatSelected) {
-                  _this30.selectedOption = null;
-                  _this30.pointsUsage = false;
-                  _this30.discountUsage = false;
-                  _this30.addForm.discountOtp = "";
-                  _this30.addForm.discount_otp_valid = false;
-                  _this30.addForm.pointsUseInput = "";
-                  _this30.addForm.otp = "";
-                  _this30.addForm.otp_valid = false;
-                }
-
-              case 41:
-              case "end":
-                return _context29.stop();
-            }
-          }
-        }, _callee29);
-      }))();
-    },
-    // update Form After  advanced Booked seat
-    updateBookedSeat: function updateBookedSeat(data) {
-      var _this31 = this;
-
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee30() {
-        var index, uniqueArray;
-        return _regeneratorRuntime().wrap(function _callee30$(_context30) {
-          while (1) {
-            switch (_context30.prev = _context30.next) {
-              case 0:
-                if (_this31.runUpdateFun == true) {
-                  if (data.type == 'advance booking' && data.type != 0 && data.type != 'booked') {
-                    index = _this31.advanceSeat.indexOf(data.seatNo);
-
-                    if (index != -1) {
-                      _this31.addForm.selectedSeats.splice(index, 1);
-
-                      _this31.advanceSeat.splice(index, 1);
-
-                      _this31.addForm.alreadyBookedId.splice(index, 1);
-
-                      _this31.addForm.reservedFare.splice(index, 1);
-
-                      _this31.addForm.advanceSeatClass.splice(index, 1);
-
-                      _this31.addForm.customerName = "";
-                      _this31.addForm.customerCNIC = "";
-                      _this31.addForm.contact = "";
-
-                      if (_this31.advanceSeat.length == 0) {
-                        _this31.addForm.flag = 0;
-                      }
-
-                      _this31.getPoints('addFormCNIC');
-                    } else {
-                      _this31.addForm.alreadyBookedId.push(data.id);
-
-                      _this31.addForm.reservedFare.push(data.fare);
-
-                      _this31.addForm.advanceSeatClass.push(data["class"]);
-
-                      if (_this31.auth_terminal.other_terminal_passenger_detail == 1 || data.terminal == _this31.auth_terminal.id) {
-                        _this31.addForm.customerCNIC = data.customer_cnic != 0 ? data.customer_cnic : "";
-                        _this31.addForm.customerName = data.customer_name;
-                        _this31.addForm.contact = data.customer_phone;
-                      } // this.addForm.remarks = data.remarks;
-
-
-                      _this31.addForm.selectedSeats.push(data.seatNo);
-
-                      _this31.advanceSeat.push(data.seatNo);
-
-                      _this31.addForm.flag = 1;
-
-                      _this31.getPoints('addFormCNIC');
-                    }
-                  }
-                } // this validation only for if types is different selected liked booked or advance booking mixed
-
-
-                uniqueArray = _toConsumableArray(new Set(_this31.checkSameType));
-
-                if (!(uniqueArray.length > 1)) {
-                  _context30.next = 6;
-                  break;
-                }
+                _this31.runUpdateFun = false;
 
                 _this31.fetchScheduleData();
 
@@ -41238,12 +41231,177 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   timer: 2000
                 }));
 
-              case 6:
+              case 24:
+                if (!(_this31.schedule.bus_class.seat_map[row][col].over_issue && _this31.selectedOverIssueSeats.length == 0)) {
+                  _context30.next = 30;
+                  break;
+                }
+
+                _index2 = _this31.selectedBookedOverIssueSeats.indexOf(seatNo);
+
+                if (_index2 != -1) {
+                  _this31.schedule.bus_class.seat_map[row][col].selected = false;
+
+                  _this31.selectedBookedOverIssueSeats.splice(_index2, 1);
+
+                  _this31.bookedOverIssueSeats = _this31.bookedOverIssueSeats.filter(function (seat) {
+                    if (seat.seatNo != seatNo) {
+                      return seat;
+                    }
+                  });
+                } else {
+                  _this31.schedule.bus_class.seat_map[row][col].selected = true;
+
+                  _this31.selectedBookedOverIssueSeats.push(seatNo);
+
+                  _this31.bookedOverIssueSeats.push(_this31.schedule.bus_class.seat_map[row][col]);
+                }
+
+                _this31.addForm.selectedBookedOverIssueSeats = _this31.selectedBookedOverIssueSeats;
+                _context30.next = 40;
+                break;
+
+              case 30:
+                if (!(!_this31.schedule.bus_class.seat_map[row][col].over_issue && _this31.selectedBookedOverIssueSeats.length == 0)) {
+                  _context30.next = 36;
+                  break;
+                }
+
+                _index3 = _this31.selectedOverIssueSeats.indexOf(seatNo);
+
+                if (_index3 != -1) {
+                  _this31.schedule.bus_class.seat_map[row][col].selected = false;
+
+                  _this31.selectedOverIssueSeats.splice(_index3, 1);
+                } else {
+                  _this31.schedule.bus_class.seat_map[row][col].selected = true;
+
+                  _this31.selectedOverIssueSeats.push(seatNo);
+                }
+
+                _this31.addForm.selectedOverIssueSeats = _this31.selectedOverIssueSeats;
+                _context30.next = 40;
+                break;
+
+              case 36:
+                _this31.runUpdateFun = false;
+
+                _this31.fetchScheduleData();
+
+                _this31.resetArrays();
+
+                return _context30.abrupt("return", swal({
+                  title: "Oops",
+                  text: "Invalid Seat Combination",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 40:
+                // 🔁 If all seats are unselected → reset checkbox
+                if (!_this31.hasAnySeatSelected) {
+                  _this31.selectedOption = null;
+                  _this31.pointsUsage = false;
+                  _this31.discountUsage = false;
+                  _this31.addForm.discountOtp = "";
+                  _this31.addForm.discount_otp_valid = false;
+                  _this31.addForm.pointsUseInput = "";
+                  _this31.addForm.otp = "";
+                  _this31.addForm.otp_valid = false;
+                }
+
+              case 41:
               case "end":
                 return _context30.stop();
             }
           }
         }, _callee30);
+      }))();
+    },
+    // update Form After  advanced Booked seat
+    updateBookedSeat: function updateBookedSeat(data) {
+      var _this32 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee31() {
+        var index, uniqueArray;
+        return _regeneratorRuntime().wrap(function _callee31$(_context31) {
+          while (1) {
+            switch (_context31.prev = _context31.next) {
+              case 0:
+                if (_this32.runUpdateFun == true) {
+                  if (data.type == 'advance booking' && data.type != 0 && data.type != 'booked') {
+                    index = _this32.advanceSeat.indexOf(data.seatNo);
+
+                    if (index != -1) {
+                      _this32.addForm.selectedSeats.splice(index, 1);
+
+                      _this32.advanceSeat.splice(index, 1);
+
+                      _this32.addForm.alreadyBookedId.splice(index, 1);
+
+                      _this32.addForm.reservedFare.splice(index, 1);
+
+                      _this32.addForm.advanceSeatClass.splice(index, 1);
+
+                      _this32.addForm.customerName = "";
+                      _this32.addForm.customerCNIC = "";
+                      _this32.addForm.contact = "";
+
+                      if (_this32.advanceSeat.length == 0) {
+                        _this32.addForm.flag = 0;
+                      }
+
+                      _this32.getPoints('addFormCNIC');
+                    } else {
+                      _this32.addForm.alreadyBookedId.push(data.id);
+
+                      _this32.addForm.reservedFare.push(data.fare);
+
+                      _this32.addForm.advanceSeatClass.push(data["class"]);
+
+                      if (_this32.auth_terminal.other_terminal_passenger_detail == 1 || data.terminal == _this32.auth_terminal.id) {
+                        _this32.addForm.customerCNIC = data.customer_cnic != 0 ? data.customer_cnic : "";
+                        _this32.addForm.customerName = data.customer_name;
+                        _this32.addForm.contact = data.customer_phone;
+                      } // this.addForm.remarks = data.remarks;
+
+
+                      _this32.addForm.selectedSeats.push(data.seatNo);
+
+                      _this32.advanceSeat.push(data.seatNo);
+
+                      _this32.addForm.flag = 1;
+
+                      _this32.getPoints('addFormCNIC');
+                    }
+                  }
+                } // this validation only for if types is different selected liked booked or advance booking mixed
+
+
+                uniqueArray = _toConsumableArray(new Set(_this32.checkSameType));
+
+                if (!(uniqueArray.length > 1)) {
+                  _context31.next = 6;
+                  break;
+                }
+
+                _this32.fetchScheduleData();
+
+                _this32.resetArrays();
+
+                return _context31.abrupt("return", swal({
+                  title: "Oops",
+                  text: "Invalid Seat Combination",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 6:
+              case "end":
+                return _context31.stop();
+            }
+          }
+        }, _callee31);
       }))();
     },
     reScheduleSelectSeat: function reScheduleSelectSeat(row, col, data) {
@@ -41378,23 +41536,23 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       return 'border:2px solid ' + col.color + ' !important;' + disabledSeat;
     },
     add: function add() {
-      var _this32 = this;
+      var _this33 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee31() {
-        var _this32$addForm$trans;
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee32() {
+        var _this33$addForm$trans;
 
-        var usesDiscount, usesPoints, payload, resTicket, bookType, departureTime, date, resBookingDetail, _ret2;
+        var usesDiscount, usesPoints, payload, resTicket, bookType, _terminalId, detailId, departureTime, date, resBookingDetail, _ret2;
 
-        return _regeneratorRuntime().wrap(function _callee31$(_context31) {
+        return _regeneratorRuntime().wrap(function _callee32$(_context32) {
           while (1) {
-            switch (_context31.prev = _context31.next) {
+            switch (_context32.prev = _context32.next) {
               case 0:
-                if (!(_this32.addForm.departureCity == 0)) {
-                  _context31.next = 2;
+                if (!(_this33.addForm.departureCity == 0)) {
+                  _context32.next = 2;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "Please Select Departure City",
                   icon: "error",
@@ -41402,12 +41560,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 2:
-                if (!(_this32.addForm.destinationCity == 0)) {
-                  _context31.next = 4;
+                if (!(_this33.addForm.destinationCity == 0)) {
+                  _context32.next = 4;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "Please Select Destination City",
                   icon: "error",
@@ -41415,12 +41573,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 4:
-                if (_this32.addForm.date) {
-                  _context31.next = 6;
+                if (_this33.addForm.date) {
+                  _context32.next = 6;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "Date is Required",
                   icon: "error",
@@ -41428,12 +41586,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 6:
-                if (!(_this32.addForm.schedule == 0)) {
-                  _context31.next = 8;
+                if (!(_this33.addForm.schedule == 0)) {
+                  _context32.next = 8;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "Departure Time is Required",
                   icon: "error",
@@ -41441,12 +41599,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 8:
-                if (!((_this32.addForm.customerCNIC == '' || _this32.addForm.customerCNIC.length < 13) && _this32.addForm.type != 'advance booking')) {
-                  _context31.next = 10;
+                if (!((_this33.addForm.customerCNIC == '' || _this33.addForm.customerCNIC.length < 13) && _this33.addForm.type != 'advance booking')) {
+                  _context32.next = 10;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "13 Digit CNIC is Required ",
                   icon: "error",
@@ -41454,12 +41612,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 10:
-                if (!(!_this32.addForm.customerName || typeof _this32.addForm.customerName == 'undefined')) {
-                  _context31.next = 12;
+                if (!(!_this33.addForm.customerName || typeof _this33.addForm.customerName == 'undefined')) {
+                  _context32.next = 12;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "Customer Name is Required",
                   icon: "error",
@@ -41467,12 +41625,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 12:
-                if (!(!_this32.addForm.contact || _this32.addForm.contact.length < 11)) {
-                  _context31.next = 14;
+                if (!(!_this33.addForm.contact || _this33.addForm.contact.length < 11)) {
+                  _context32.next = 14;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "11 Digit Contact Number is required,",
                   icon: "error",
@@ -41480,12 +41638,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 14:
-                if (!(_this32.isOnlineTerminalSelected && !String((_this32$addForm$trans = _this32.addForm.transaction_id) !== null && _this32$addForm$trans !== void 0 ? _this32$addForm$trans : "").trim())) {
-                  _context31.next = 16;
+                if (!(_this33.isOnlineTerminalSelected && !String((_this33$addForm$trans = _this33.addForm.transaction_id) !== null && _this33$addForm$trans !== void 0 ? _this33$addForm$trans : "").trim())) {
+                  _context32.next = 16;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Required!",
                   text: "Transaction No is required for online terminal",
                   icon: "error",
@@ -41493,12 +41651,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 16:
-                if (!(_this32.selectedSeats.length == 0 && _this32.selectedBookedSeats.length == 0)) {
-                  _context31.next = 18;
+                if (!(_this33.selectedSeats.length == 0 && _this33.selectedBookedSeats.length == 0)) {
+                  _context32.next = 18;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "required!",
                   text: "Please Select At Least One Seat",
                   icon: "error",
@@ -41506,12 +41664,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 18:
-                if (!(_this32.addForm.pointsUseInput > _this32.pointsValidation)) {
-                  _context31.next = 20;
+                if (!(_this33.addForm.pointsUseInput > _this33.pointsValidation)) {
+                  _context32.next = 20;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Enter Numbers of points must be less then the points Card have",
                   icon: "error",
@@ -41519,16 +41677,16 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 20:
-                if (!(Number(_this32.addForm.discount || 0) < 0)) {
-                  _context31.next = 24;
+                if (!(Number(_this33.addForm.discount || 0) < 0)) {
+                  _context32.next = 24;
                   break;
                 }
 
-                _this32.addForm.discount = 0;
+                _this33.addForm.discount = 0;
 
-                _this32.calculateTotal();
+                _this33.calculateTotal();
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "Invalid Discount",
                   text: "Discount cannot be a negative amount",
                   icon: "error",
@@ -41536,21 +41694,21 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 24:
-                _this32.addForm.pointsCardId = _this32.pointsCardId;
-                _this32.addForm.discountCardId = _this32.discountCardId;
-                usesDiscount = _this32.selectedOption === "discount" || _this32.discountUsage === true || _this32.addForm.discount_otp_valid === true;
-                usesPoints = !usesDiscount && (_this32.selectedOption === "points" || _this32.checkedUsagePoints === true);
-                _this32.addForm.usagePoints = usesPoints;
-                _this32.addForm.usageDiscount = usesDiscount;
-                _this32.addForm.points_usage = usesPoints ? 1 : 0;
-                _this32.addForm.discount_usage = usesDiscount ? 1 : 0;
+                _this33.addForm.pointsCardId = _this33.pointsCardId;
+                _this33.addForm.discountCardId = _this33.discountCardId;
+                usesDiscount = _this33.selectedOption === "discount" || _this33.discountUsage === true || _this33.addForm.discount_otp_valid === true;
+                usesPoints = !usesDiscount && (_this33.selectedOption === "points" || _this33.checkedUsagePoints === true);
+                _this33.addForm.usagePoints = usesPoints;
+                _this33.addForm.usageDiscount = usesDiscount;
+                _this33.addForm.points_usage = usesPoints ? 1 : 0;
+                _this33.addForm.discount_usage = usesDiscount ? 1 : 0;
 
-                if (!(_this32.addForm.usagePoints == true && _this32.addForm.otp_valid == false)) {
-                  _context31.next = 34;
+                if (!(_this33.addForm.usagePoints == true && _this33.addForm.otp_valid == false)) {
+                  _context32.next = 34;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Please verify otp to use loyalty card otherwise uncheck the box",
                   icon: "error",
@@ -41558,12 +41716,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 34:
-                if (!(_this32.addForm.usagePoints == true && _this32.addForm.otp_valid == false && _this32.addForm.otp_cnic != _this32.addForm.customerCNIC)) {
-                  _context31.next = 36;
+                if (!(_this33.addForm.usagePoints == true && _this33.addForm.otp_valid == false && _this33.addForm.otp_cnic != _this33.addForm.customerCNIC)) {
+                  _context32.next = 36;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Cnic changed please verify it",
                   icon: "error",
@@ -41571,12 +41729,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 36:
-                if (!(_this32.addForm.usageDiscount == true && _this32.addForm.discount_otp_valid == false)) {
-                  _context31.next = 38;
+                if (!(_this33.addForm.usageDiscount == true && _this33.addForm.discount_otp_valid == false)) {
+                  _context32.next = 38;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Please verify otp to use discount card otherwise uncheck the box",
                   icon: "error",
@@ -41584,12 +41742,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 38:
-                if (!(_this32.addForm.usageDiscount == true && _this32.addForm.discount_otp_valid == true && _this32.addForm.discountOtpCnic != _this32.addForm.customerCNIC)) {
-                  _context31.next = 40;
+                if (!(_this33.addForm.usageDiscount == true && _this33.addForm.discount_otp_valid == true && _this33.addForm.discountOtpCnic != _this33.addForm.customerCNIC)) {
+                  _context32.next = 40;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Cnic changed please verify discount otp",
                   icon: "error",
@@ -41597,12 +41755,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 40:
-                if (!_this32.bookingLoading) {
-                  _context31.next = 42;
+                if (!_this33.bookingLoading) {
+                  _context32.next = 42;
                   break;
                 }
 
-                return _context31.abrupt("return", swal({
+                return _context32.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Please Wait",
                   icon: "error",
@@ -41610,17 +41768,17 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 42:
-                _this32.bookingLoading = true;
-                payload = _objectSpread({}, _this32.addForm);
+                _this33.bookingLoading = true;
+                payload = _objectSpread({}, _this33.addForm);
                 console.log('booking payload discount debug', payload);
-                _context31.next = 47;
-                return _this32.callApi("post", "booking/store", payload);
+                _context32.next = 47;
+                return _this33.callApi("post", "booking/store", payload);
 
               case 47:
-                resTicket = _context31.sent;
+                resTicket = _context32.sent;
 
                 if (!(resTicket.status == 200)) {
-                  _context31.next = 83;
+                  _context32.next = 86;
                   break;
                 }
 
@@ -41630,10 +41788,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   position: 'topRight',
                   hideAfter: 1000
                 });
-                bookType = _this32.addForm.type;
-                departureTime = _this32.addForm.departure_time;
-                date = _this32.addForm.date;
-                _this32.addForm = {
+                bookType = _this33.addForm.type;
+                _terminalId = payload.terminalId;
+                detailId = _this33.addForm.id;
+                departureTime = _this33.addForm.departure_time;
+                date = _this33.addForm.date;
+                _this33.addForm = {
                   totalAmount: 0,
                   discount: '',
                   totalFare: 0,
@@ -41644,61 +41804,62 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   customerCNIC: "",
                   transaction_id: ""
                 };
-                _this32.label = "";
-                _this32.hideCheckBox = false;
-                _this32.haveLabel = false;
-                _this32.pointsUsage = false;
-                _this32.discountUsage = false;
-                _this32.checkedUsagePoints = false;
-                _this32.selectedOption = null;
-                _this32.ticketsIds = resTicket.data.ids;
-                _this32.addForm.date = date;
-                _this32.addForm.terminalId = resTicket.data.authTerminalId;
-                _this32.addForm.gender = 1;
-                _this32.addForm.type = bookType;
-                _this32.addForm.departure_time = departureTime;
-                _this32.addForm.schedule = resTicket.data.ticket[0].schedule_id;
-                _this32.addForm.destinationCity = parseInt(resTicket.data.ticket[0].destination_city_id);
-                _this32.addForm.departureCity = parseInt(resTicket.data.ticket[0].departure_city_id);
-                _this32.selectedSeats.length = 0;
-                _this32.addForm.alreadyBookedId = [];
-                _this32.addForm.reservedFare = [];
-                _this32.addForm.advanceSeatClass = [];
+                _this33.label = "";
+                _this33.hideCheckBox = false;
+                _this33.haveLabel = false;
+                _this33.pointsUsage = false;
+                _this33.discountUsage = false;
+                _this33.checkedUsagePoints = false;
+                _this33.selectedOption = null;
+                _this33.ticketsIds = resTicket.data.ids;
+                _this33.addForm.date = date;
+                _this33.addForm.terminalId = _terminalId;
+                _this33.addForm.id = detailId;
+                _this33.addForm.gender = 1;
+                _this33.addForm.type = bookType;
+                _this33.addForm.departure_time = departureTime;
+                _this33.addForm.schedule = resTicket.data.ticket[0].schedule_id;
+                _this33.addForm.destinationCity = parseInt(resTicket.data.ticket[0].destination_city_id);
+                _this33.addForm.departureCity = parseInt(resTicket.data.ticket[0].departure_city_id);
+                _this33.selectedSeats.length = 0;
+                _this33.addForm.alreadyBookedId = [];
+                _this33.addForm.reservedFare = [];
+                _this33.addForm.advanceSeatClass = [];
 
-                _this32.fetchScheduleData();
+                _this33.fetchScheduleData();
 
-                _this32.resetArrays();
+                _this33.resetArrays();
 
                 setTimeout(function () {
-                  _this32.bookingLoading = false;
+                  _this33.bookingLoading = false;
                 }, 1000);
                 setTimeout(function () {
                   if (resTicket.data.ticket[0].type == "booked") {
-                    _this32.$refs.refTicket.submit();
+                    _this33.$refs.refTicket.submit();
                   }
                 }, 700);
-                _context31.next = 80;
-                return _this32.callApi("post", "booking/whatsapp/message", {
+                _context32.next = 83;
+                return _this33.callApi("post", "booking/whatsapp/message", {
                   invoice_id: resTicket.data.ticket[0].invoice_id,
                   type: bookType
                 });
 
-              case 80:
-                resBookingDetail = _context31.sent;
-                _context31.next = 89;
+              case 83:
+                resBookingDetail = _context32.sent;
+                _context32.next = 92;
                 break;
 
-              case 83:
+              case 86:
                 "";
 
                 if (!(resTicket.status == 422)) {
-                  _context31.next = 88;
+                  _context32.next = 91;
                   break;
                 }
 
                 _ret2 = function () {
-                  if (_this32.showQuotaError(resTicket)) {
-                    _this32.bookingLoading = false;
+                  if (_this33.showQuotaError(resTicket)) {
+                    _this33.bookingLoading = false;
                     return {
                       v: void 0
                     };
@@ -41721,42 +41882,42 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }();
 
                 if (!(_typeof(_ret2) === "object")) {
-                  _context31.next = 88;
+                  _context32.next = 91;
                   break;
                 }
 
-                return _context31.abrupt("return", _ret2.v);
+                return _context32.abrupt("return", _ret2.v);
 
-              case 88:
+              case 91:
                 setTimeout(function () {
-                  _this32.bookingLoading = false;
+                  _this33.bookingLoading = false;
                 }, 1000);
 
-              case 89:
+              case 92:
               case "end":
-                return _context31.stop();
+                return _context32.stop();
             }
           }
-        }, _callee31);
+        }, _callee32);
       }))();
     },
     resendSms: function resendSms(invoice_id, type) {
-      var _this33 = this;
+      var _this34 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee32() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee33() {
         var resMessage;
-        return _regeneratorRuntime().wrap(function _callee32$(_context32) {
+        return _regeneratorRuntime().wrap(function _callee33$(_context33) {
           while (1) {
-            switch (_context32.prev = _context32.next) {
+            switch (_context33.prev = _context33.next) {
               case 0:
-                _context32.next = 2;
-                return _this33.callApi("post", "booking/whatsapp/message", {
+                _context33.next = 2;
+                return _this34.callApi("post", "booking/whatsapp/message", {
                   invoice_id: invoice_id,
                   type: type
                 });
 
               case 2:
-                resMessage = _context32.sent;
+                resMessage = _context33.sent;
 
                 if (resMessage.status == 200) {
                   swal({
@@ -41769,27 +41930,27 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 4:
               case "end":
-                return _context32.stop();
+                return _context33.stop();
             }
           }
-        }, _callee32);
+        }, _callee33);
       }))();
     },
     sendOtp: function sendOtp() {
-      var _this34 = this;
+      var _this35 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee33() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee34() {
         var resMessage;
-        return _regeneratorRuntime().wrap(function _callee33$(_context33) {
+        return _regeneratorRuntime().wrap(function _callee34$(_context34) {
           while (1) {
-            switch (_context33.prev = _context33.next) {
+            switch (_context34.prev = _context34.next) {
               case 0:
-                if (_this34.addForm.customerCNIC) {
-                  _context33.next = 2;
+                if (_this35.addForm.customerCNIC) {
+                  _context34.next = 2;
                   break;
                 }
 
-                return _context33.abrupt("return", swal({
+                return _context34.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Please enter valid cnic",
                   icon: "error",
@@ -41797,12 +41958,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 2:
-                _this34.otpLoader = true;
-                _context33.next = 5;
-                return _this34.callApi("post", "booking/send-otp", _this34.addForm);
+                _this35.otpLoader = true;
+                _context34.next = 5;
+                return _this35.callApi("post", "booking/send-otp", _this35.addForm);
 
               case 5:
-                resMessage = _context33.sent;
+                resMessage = _context34.sent;
 
                 if (resMessage.status == 200) {
                   swal({
@@ -41814,67 +41975,6 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }
 
                 if (resMessage.status == 409) {
-                  swal({
-                    title: "OOPS!",
-                    text: resMessage.data.error.join("\n"),
-                    icon: "error",
-                    timer: 2000
-                  });
-                  console.log(resMessage.data.error);
-                }
-
-                _this34.otpLoader = false;
-
-              case 9:
-              case "end":
-                return _context33.stop();
-            }
-          }
-        }, _callee33);
-      }))();
-    },
-    verifyOtp: function verifyOtp() {
-      var _this35 = this;
-
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee34() {
-        var resMessage;
-        return _regeneratorRuntime().wrap(function _callee34$(_context34) {
-          while (1) {
-            switch (_context34.prev = _context34.next) {
-              case 0:
-                if (!(!_this35.addForm.otp || _this35.addForm.otp.length !== 6)) {
-                  _context34.next = 2;
-                  break;
-                }
-
-                return _context34.abrupt("return", swal({
-                  title: "OOPS!",
-                  text: "Please enter a valid 6-digit OTP",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 2:
-                _this35.otpLoader = true;
-                _context34.next = 5;
-                return _this35.callApi("post", "booking/verify-otp", _this35.addForm);
-
-              case 5:
-                resMessage = _context34.sent;
-
-                if (resMessage.status == 200) {
-                  _this35.addForm.otp_valid = true;
-                  _this35.addForm.otp_cnic = _this35.addForm.customerCNIC;
-                  swal({
-                    title: "Success",
-                    text: "Verified Successfully",
-                    icon: "success",
-                    timer: 2000
-                  });
-                }
-
-                if (resMessage.status == 409) {
-                  _this35.addForm.otp_valid = false;
                   swal({
                     title: "OOPS!",
                     text: resMessage.data.error.join("\n"),
@@ -41894,7 +41994,7 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
         }, _callee34);
       }))();
     },
-    sendDiscountOtp: function sendDiscountOtp() {
+    verifyOtp: function verifyOtp() {
       var _this36 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee35() {
@@ -41903,14 +42003,14 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
           while (1) {
             switch (_context35.prev = _context35.next) {
               case 0:
-                if (_this36.addForm.customerCNIC) {
+                if (!(!_this36.addForm.otp || _this36.addForm.otp.length !== 6)) {
                   _context35.next = 2;
                   break;
                 }
 
                 return _context35.abrupt("return", swal({
                   title: "OOPS!",
-                  text: "Please enter valid CNIC",
+                  text: "Please enter a valid 6-digit OTP",
                   icon: "error",
                   timer: 2000
                 }));
@@ -41918,10 +42018,71 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
               case 2:
                 _this36.otpLoader = true;
                 _context35.next = 5;
-                return _this36.callApi("post", "booking/send-discount-otp", _this36.addForm);
+                return _this36.callApi("post", "booking/verify-otp", _this36.addForm);
 
               case 5:
                 resMessage = _context35.sent;
+
+                if (resMessage.status == 200) {
+                  _this36.addForm.otp_valid = true;
+                  _this36.addForm.otp_cnic = _this36.addForm.customerCNIC;
+                  swal({
+                    title: "Success",
+                    text: "Verified Successfully",
+                    icon: "success",
+                    timer: 2000
+                  });
+                }
+
+                if (resMessage.status == 409) {
+                  _this36.addForm.otp_valid = false;
+                  swal({
+                    title: "OOPS!",
+                    text: resMessage.data.error.join("\n"),
+                    icon: "error",
+                    timer: 2000
+                  });
+                  console.log(resMessage.data.error);
+                }
+
+                _this36.otpLoader = false;
+
+              case 9:
+              case "end":
+                return _context35.stop();
+            }
+          }
+        }, _callee35);
+      }))();
+    },
+    sendDiscountOtp: function sendDiscountOtp() {
+      var _this37 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee36() {
+        var resMessage;
+        return _regeneratorRuntime().wrap(function _callee36$(_context36) {
+          while (1) {
+            switch (_context36.prev = _context36.next) {
+              case 0:
+                if (_this37.addForm.customerCNIC) {
+                  _context36.next = 2;
+                  break;
+                }
+
+                return _context36.abrupt("return", swal({
+                  title: "OOPS!",
+                  text: "Please enter valid CNIC",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 2:
+                _this37.otpLoader = true;
+                _context36.next = 5;
+                return _this37.callApi("post", "booking/send-discount-otp", _this37.addForm);
+
+              case 5:
+                resMessage = _context36.sent;
 
                 if (resMessage.status == 200) {
                   swal({
@@ -41942,31 +42103,31 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   console.log(resMessage.data.error);
                 }
 
-                _this36.otpLoader = false;
+                _this37.otpLoader = false;
 
               case 9:
               case "end":
-                return _context35.stop();
+                return _context36.stop();
             }
           }
-        }, _callee35);
+        }, _callee36);
       }))();
     },
     verifyDiscountOtp: function verifyDiscountOtp() {
-      var _this37 = this;
+      var _this38 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee36() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee37() {
         var resMessage;
-        return _regeneratorRuntime().wrap(function _callee36$(_context36) {
+        return _regeneratorRuntime().wrap(function _callee37$(_context37) {
           while (1) {
-            switch (_context36.prev = _context36.next) {
+            switch (_context37.prev = _context37.next) {
               case 0:
-                if (!(!_this37.addForm.discountOtp || _this37.addForm.discountOtp.length !== 6)) {
-                  _context36.next = 2;
+                if (!(!_this38.addForm.discountOtp || _this38.addForm.discountOtp.length !== 6)) {
+                  _context37.next = 2;
                   break;
                 }
 
-                return _context36.abrupt("return", swal({
+                return _context37.abrupt("return", swal({
                   title: "OOPS!",
                   text: "Please enter a valid 6-digit OTP",
                   icon: "error",
@@ -41974,23 +42135,23 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 2:
-                _this37.otpLoader = true;
-                _context36.next = 5;
-                return _this37.callApi("post", "booking/verify-discount-otp", _this37.addForm);
+                _this38.otpLoader = true;
+                _context37.next = 5;
+                return _this38.callApi("post", "booking/verify-discount-otp", _this38.addForm);
 
               case 5:
-                resMessage = _context36.sent;
+                resMessage = _context37.sent;
 
                 if (!(resMessage.status == 200)) {
-                  _context36.next = 12;
+                  _context37.next = 12;
                   break;
                 }
 
-                _this37.addForm.discount_otp_valid = true;
-                _this37.addForm.discountOtpCnic = _this37.addForm.customerCNIC; // Apply discount automatically
+                _this38.addForm.discount_otp_valid = true;
+                _this38.addForm.discountOtpCnic = _this38.addForm.customerCNIC; // Apply discount automatically
 
-                _context36.next = 11;
-                return _this37.applyDiscountCardAuto();
+                _context37.next = 11;
+                return _this38.applyDiscountCardAuto();
 
               case 11:
                 swal({
@@ -42002,7 +42163,7 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 12:
                 if (resMessage.status === 409) {
-                  _this37.addForm.discount_otp_valid = false;
+                  _this38.addForm.discount_otp_valid = false;
                   swal({
                     title: "OOPS!",
                     text: resMessage.data.error.join("\n"),
@@ -42011,44 +42172,44 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   });
                 }
 
-                _this37.otpLoader = false;
+                _this38.otpLoader = false;
 
               case 14:
               case "end":
-                return _context36.stop();
+                return _context37.stop();
             }
           }
-        }, _callee36);
+        }, _callee37);
       }))();
     },
     applyDiscountCardAuto: function applyDiscountCardAuto() {
-      var _this38 = this;
+      var _this39 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee37() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee38() {
         var cleanCNIC, _res2, card, discountAmount, discountText;
 
-        return _regeneratorRuntime().wrap(function _callee37$(_context37) {
+        return _regeneratorRuntime().wrap(function _callee38$(_context38) {
           while (1) {
-            switch (_context37.prev = _context37.next) {
+            switch (_context38.prev = _context38.next) {
               case 0:
-                if (_this38.addForm.customerCNIC) {
-                  _context37.next = 2;
+                if (_this39.addForm.customerCNIC) {
+                  _context38.next = 2;
                   break;
                 }
 
-                return _context37.abrupt("return");
+                return _context38.abrupt("return");
 
               case 2:
-                cleanCNIC = _this38.addForm.customerCNIC.replace(/\D/g, "");
-                _context37.prev = 3;
-                _context37.next = 6;
-                return _this38.callApi("post", "booking/getDiscountCard", {
-                  cnicNumber: _this38.addForm.customerCNIC,
+                cleanCNIC = _this39.addForm.customerCNIC.replace(/\D/g, "");
+                _context38.prev = 3;
+                _context38.next = 6;
+                return _this39.callApi("post", "booking/getDiscountCard", {
+                  cnicNumber: _this39.addForm.customerCNIC,
                   status: 'addFormCNIC'
                 });
 
               case 6:
-                _res2 = _context37.sent;
+                _res2 = _context38.sent;
 
                 if (_res2.status === 200 && _res2.data && _res2.data.discount_card_type) {
                   card = _res2.data.discount_card_type;
@@ -42059,118 +42220,118 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                     discountAmount = Number(card.flat_discount || 0);
                     discountText = "Flat Discount: Rs ".concat(discountAmount);
                   } else if (card.discount_type === "percentage") {
-                    discountAmount = Number(_this38.addForm.totalFare) * Number(card.percentage_discount || 0) / 100;
+                    discountAmount = Number(_this39.addForm.totalFare) * Number(card.percentage_discount || 0) / 100;
                     discountText = "Discount: ".concat(card.percentage_discount, "%");
                   } // Apply discount
 
 
-                  _this38.addForm.discount = discountAmount; // Recalculate total
+                  _this39.addForm.discount = discountAmount; // Recalculate total
 
-                  _this38.$nextTick(function () {
-                    return _this38.calculateTotal();
+                  _this39.$nextTick(function () {
+                    return _this39.calculateTotal();
                   }); // Update UI
 
 
-                  _this38.discountLabel = "This Customer Has a Discount Card (".concat(discountText, ")");
-                  _this38.discountCardId = _res2.data.id;
-                  _this38.showDiscountCheckbox = true;
-                  _this38.haveLabel = true;
+                  _this39.discountLabel = "This Customer Has a Discount Card (".concat(discountText, ")");
+                  _this39.discountCardId = _res2.data.id;
+                  _this39.showDiscountCheckbox = true;
+                  _this39.haveLabel = true;
                 } else {
                   // No discount
-                  _this38.addForm.discount = 0;
+                  _this39.addForm.discount = 0;
 
-                  _this38.$nextTick(function () {
-                    return _this38.calculateTotal();
+                  _this39.$nextTick(function () {
+                    return _this39.calculateTotal();
                   });
 
-                  _this38.discountLabel = "";
-                  _this38.showDiscountCheckbox = false;
-                  if (!_this38.showPointsCheckbox) _this38.haveLabel = false;
+                  _this39.discountLabel = "";
+                  _this39.showDiscountCheckbox = false;
+                  if (!_this39.showPointsCheckbox) _this39.haveLabel = false;
                 }
 
-                _context37.next = 18;
+                _context38.next = 18;
                 break;
 
               case 10:
-                _context37.prev = 10;
-                _context37.t0 = _context37["catch"](3);
-                console.error("Error fetching discount card:", _context37.t0);
-                _this38.addForm.discount = 0;
+                _context38.prev = 10;
+                _context38.t0 = _context38["catch"](3);
+                console.error("Error fetching discount card:", _context38.t0);
+                _this39.addForm.discount = 0;
 
-                _this38.$nextTick(function () {
-                  return _this38.calculateTotal();
+                _this39.$nextTick(function () {
+                  return _this39.calculateTotal();
                 });
 
-                _this38.discountLabel = "";
-                _this38.showDiscountCheckbox = false;
-                if (!_this38.showPointsCheckbox) _this38.haveLabel = false;
-
-              case 18:
-              case "end":
-                return _context37.stop();
-            }
-          }
-        }, _callee37, null, [[3, 10]]);
-      }))();
-    },
-    resetArrays: function resetArrays() {
-      var _this39 = this;
-
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee38() {
-        return _regeneratorRuntime().wrap(function _callee38$(_context38) {
-          while (1) {
-            switch (_context38.prev = _context38.next) {
-              case 0:
-                _this39.selectedSeats = [];
-                _this39.schedule = [];
-                _this39.selectedSeatsFare = [];
-                _this39.selectedSeatsClass = [];
-                _this39.checkSameType = [];
-                _this39.selectedBookedSeats = [];
-                _this39.selectedOverIssueSeats = [];
-                _this39.selectedBookedOverIssueSeats = [];
-                _this39.addForm.selectedSeats = [];
-                _this39.addForm.selectedBookedSeats = [];
-                _this39.addForm.selectedOverIssueSeats = [];
-                _this39.addForm.alreadyBookedId = [];
-                _this39.addForm.reservedFare = [];
-                _this39.addForm.advanceSeatClass = [];
-                _this39.advanceSeat = [];
-                _this39.addForm.selectedBookedOverIssueSeats = [];
-                _this39.bookedSeats = [];
-                _this39.bookedOverIssueSeats = [];
+                _this39.discountLabel = "";
+                _this39.showDiscountCheckbox = false;
+                if (!_this39.showPointsCheckbox) _this39.haveLabel = false;
 
               case 18:
               case "end":
                 return _context38.stop();
             }
           }
-        }, _callee38);
+        }, _callee38, null, [[3, 10]]);
       }))();
     },
-    details: function details(date, schedule_id) {
+    resetArrays: function resetArrays() {
       var _this40 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee39() {
-        var resBookingDetail;
         return _regeneratorRuntime().wrap(function _callee39$(_context39) {
           while (1) {
             switch (_context39.prev = _context39.next) {
               case 0:
-                $("#" + _this40.detailsFormId + " table").DataTable().destroy();
-                _context39.next = 3;
-                return _this40.callApi("post", "booking/details", {
+                _this40.selectedSeats = [];
+                _this40.schedule = [];
+                _this40.selectedSeatsFare = [];
+                _this40.selectedSeatsClass = [];
+                _this40.checkSameType = [];
+                _this40.selectedBookedSeats = [];
+                _this40.selectedOverIssueSeats = [];
+                _this40.selectedBookedOverIssueSeats = [];
+                _this40.addForm.selectedSeats = [];
+                _this40.addForm.selectedBookedSeats = [];
+                _this40.addForm.selectedOverIssueSeats = [];
+                _this40.addForm.alreadyBookedId = [];
+                _this40.addForm.reservedFare = [];
+                _this40.addForm.advanceSeatClass = [];
+                _this40.advanceSeat = [];
+                _this40.addForm.selectedBookedOverIssueSeats = [];
+                _this40.bookedSeats = [];
+                _this40.bookedOverIssueSeats = [];
+
+              case 18:
+              case "end":
+                return _context39.stop();
+            }
+          }
+        }, _callee39);
+      }))();
+    },
+    details: function details(date, schedule_id) {
+      var _this41 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee40() {
+        var resBookingDetail;
+        return _regeneratorRuntime().wrap(function _callee40$(_context40) {
+          while (1) {
+            switch (_context40.prev = _context40.next) {
+              case 0:
+                $("#" + _this41.detailsFormId + " table").DataTable().destroy();
+                _context40.next = 3;
+                return _this41.callApi("post", "booking/details", {
                   date: date,
                   schedule_id: schedule_id
                 });
 
               case 3:
-                resBookingDetail = _context39.sent;
+                resBookingDetail = _context40.sent;
 
                 if (resBookingDetail.status === 200) {
-                  _this40.bookingDetails = resBookingDetail.data;
+                  _this41.bookingDetails = resBookingDetail.data;
                   setTimeout(function () {
-                    $("#" + _this40.detailsFormId + " table").DataTable();
+                    $("#" + _this41.detailsFormId + " table").DataTable();
                   }, 300);
                 } else {
                   console.log(resBookingDetail);
@@ -42178,10 +42339,10 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 5:
               case "end":
-                return _context39.stop();
+                return _context40.stop();
             }
           }
-        }, _callee39);
+        }, _callee40);
       }))();
     },
     passDataToCancelModel: function passDataToCancelModel(data) {
@@ -42218,15 +42379,15 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       $("#cancel_all_ticket").modal('show');
     },
     cancelBooking: function cancelBooking(dataEnter) {
-      var _this41 = this;
+      var _this42 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee40() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee41() {
         var data, resCancelBooking, pending;
-        return _regeneratorRuntime().wrap(function _callee40$(_context40) {
+        return _regeneratorRuntime().wrap(function _callee41$(_context41) {
           while (1) {
-            switch (_context40.prev = _context40.next) {
+            switch (_context41.prev = _context41.next) {
               case 0:
-                _this41.cancelLoading = true;
+                _this42.cancelLoading = true;
                 data = {
                   ticket_id: dataEnter.dataTicketId,
                   date: dataEnter.dataDate,
@@ -42238,18 +42399,18 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   percentage: dataEnter.percentage,
                   remarks: dataEnter.reason
                 };
-                _context40.next = 4;
-                return _this41.callApi("post", "booking/canceling", data);
+                _context41.next = 4;
+                return _this42.callApi("post", "booking/canceling", data);
 
               case 4:
-                resCancelBooking = _context40.sent;
+                resCancelBooking = _context41.sent;
 
                 if (!(resCancelBooking.status == 200)) {
-                  _context40.next = 19;
+                  _context41.next = 19;
                   break;
                 }
 
-                _this41.cancelLoading = false;
+                _this42.cancelLoading = false;
                 pending = resCancelBooking.data.pending === true;
                 swal({
                   title: pending ? "Request Submitted" : "Success",
@@ -42257,26 +42418,26 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   icon: "success",
                   timer: 2000
                 });
-                _this41.addForm.flag = 0;
+                _this42.addForm.flag = 0;
 
-                _this41.fetchScheduleData();
+                _this42.fetchScheduleData();
 
-                _this41.resetArrays();
+                _this42.resetArrays();
 
-                _this41.closeModal();
+                _this42.closeModal();
 
                 if (pending) {
-                  _context40.next = 18;
+                  _context41.next = 18;
                   break;
                 }
 
-                _context40.next = 16;
-                return _this41.callApi("post", "booking/whatsapp/cancel/message", {
+                _context41.next = 16;
+                return _this42.callApi("post", "booking/whatsapp/cancel/message", {
                   tickets: resCancelBooking.data.tickets
                 });
 
               case 16:
-                _context40.next = 19;
+                _context41.next = 19;
                 break;
 
               case 18:
@@ -42285,7 +42446,7 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
               case 19:
                 if (resCancelBooking.status == 422) {
                   (function () {
-                    _this41.dropScheduleButton = false;
+                    _this42.dropScheduleButton = false;
                     var errorContent = "";
                     var count = 0;
 
@@ -42303,50 +42464,50 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   })();
                 }
 
-                _this41.cancelLoading = false;
+                _this42.cancelLoading = false;
 
               case 21:
               case "end":
-                return _context40.stop();
+                return _context41.stop();
             }
           }
-        }, _callee40);
+        }, _callee41);
       }))();
     },
     cancelRefundBooking: function cancelRefundBooking(dataEnter) {
-      var _this42 = this;
+      var _this43 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee41() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee42() {
         var cancelData, resCancelBooking, _resCancelBooking$dat, ticketId, companyPercentage, customerRefundPercentage, refundAmount, refundPayload, refundRes, _refundRes$data;
 
-        return _regeneratorRuntime().wrap(function _callee41$(_context41) {
+        return _regeneratorRuntime().wrap(function _callee42$(_context42) {
           while (1) {
-            switch (_context41.prev = _context41.next) {
+            switch (_context42.prev = _context42.next) {
               case 0:
-                _this42.cancelLoading = true;
-                _context41.prev = 1;
+                _this43.cancelLoading = true;
+                _context42.prev = 1;
 
                 if (!(dataEnter.dataType === "booked")) {
-                  _context41.next = 9;
+                  _context42.next = 9;
                   break;
                 }
 
                 if (!(dataEnter.percentage === null || dataEnter.percentage === undefined || dataEnter.percentage === "" || dataEnter.percentage === "first")) {
-                  _context41.next = 6;
+                  _context42.next = 6;
                   break;
                 }
 
                 Swal.fire("Warning", "Please select a refund percentage.", "warning");
-                return _context41.abrupt("return");
+                return _context42.abrupt("return");
 
               case 6:
                 if (!(!dataEnter.reason || !dataEnter.reason.trim())) {
-                  _context41.next = 9;
+                  _context42.next = 9;
                   break;
                 }
 
                 Swal.fire("Warning", "Please enter a refund reason.", "warning");
-                return _context41.abrupt("return");
+                return _context42.abrupt("return");
 
               case 9:
                 /* ======================
@@ -42363,59 +42524,59 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   percentage: dataEnter.percentage,
                   remarks: dataEnter.reason
                 };
-                _context41.next = 12;
-                return _this42.callApi("post", "booking/canceling", cancelData);
+                _context42.next = 12;
+                return _this43.callApi("post", "booking/canceling", cancelData);
 
               case 12:
-                resCancelBooking = _context41.sent;
+                resCancelBooking = _context42.sent;
 
                 if (!(resCancelBooking.status !== 200)) {
-                  _context41.next = 16;
+                  _context42.next = 16;
                   break;
                 }
 
                 Swal.fire("Error", "Unable to cancel booking.", "error");
-                return _context41.abrupt("return");
+                return _context42.abrupt("return");
 
               case 16:
                 if (!(resCancelBooking.data.pending === true)) {
-                  _context41.next = 22;
+                  _context42.next = 22;
                   break;
                 }
 
                 Swal.fire("Request Submitted", "Cancellation request submitted for approval.", "success");
                 window.dispatchEvent(new CustomEvent('terminal-cancellation-count-refresh'));
 
-                _this42.fetchScheduleData();
+                _this43.fetchScheduleData();
 
-                _this42.closeModal();
+                _this43.closeModal();
 
-                return _context41.abrupt("return");
+                return _context42.abrupt("return");
 
               case 22:
                 if (!(dataEnter.dataType === "booked")) {
-                  _context41.next = 42;
+                  _context42.next = 42;
                   break;
                 }
 
                 ticketId = (_resCancelBooking$dat = resCancelBooking.data.tickets) === null || _resCancelBooking$dat === void 0 ? void 0 : _resCancelBooking$dat[0];
 
                 if (ticketId) {
-                  _context41.next = 27;
+                  _context42.next = 27;
                   break;
                 }
 
                 Swal.fire("Error", "Ticket ID missing for refund.", "error");
-                return _context41.abrupt("return");
+                return _context42.abrupt("return");
 
               case 27:
                 if (!(!dataEnter.amount || Number(dataEnter.amount) <= 0)) {
-                  _context41.next = 30;
+                  _context42.next = 30;
                   break;
                 }
 
                 Swal.fire("Error", "Seat fare missing for refund.", "error");
-                return _context41.abrupt("return");
+                return _context42.abrupt("return");
 
               case 30:
                 companyPercentage = Number(dataEnter.percentage); // company keeps this %
@@ -42424,12 +42585,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 // ✅ If company keeps 100%, no refund
 
                 if (!(customerRefundPercentage <= 0)) {
-                  _context41.next = 35;
+                  _context42.next = 35;
                   break;
                 }
 
                 Swal.fire("Success", "Ticket cancelled successfully (No refund).", "info");
-                return _context41.abrupt("return");
+                return _context42.abrupt("return");
 
               case 35:
                 refundAmount = Number(dataEnter.amount) * customerRefundPercentage / 100;
@@ -42443,11 +42604,11 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   refund_reason: dataEnter.reason.trim()
                 };
                 console.log("Refund Payload:", refundPayload);
-                _context41.next = 40;
-                return _this42.callApi("post", "allBooking/booking-refund", refundPayload);
+                _context42.next = 40;
+                return _this43.callApi("post", "allBooking/booking-refund", refundPayload);
 
               case 40:
-                refundRes = _context41.sent;
+                refundRes = _context42.sent;
 
                 if (refundRes.status === 200 && refundRes.data.success) {
                   Swal.fire("Success", "Refund processed successfully. Company kept ".concat(companyPercentage, "% and customer got ").concat(customerRefundPercentage, "% refund."), "success");
@@ -42456,26 +42617,26 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }
 
               case 42:
-                _context41.next = 48;
+                _context42.next = 48;
                 break;
 
               case 44:
-                _context41.prev = 44;
-                _context41.t0 = _context41["catch"](1);
-                console.log(_context41.t0);
+                _context42.prev = 44;
+                _context42.t0 = _context42["catch"](1);
+                console.log(_context42.t0);
                 Swal.fire("Error", "Something went wrong.", "error");
 
               case 48:
-                _context41.prev = 48;
-                _this42.cancelLoading = false;
-                return _context41.finish(48);
+                _context42.prev = 48;
+                _this43.cancelLoading = false;
+                return _context42.finish(48);
 
               case 51:
               case "end":
-                return _context41.stop();
+                return _context42.stop();
             }
           }
-        }, _callee41, null, [[1, 44, 48, 51]]);
+        }, _callee42, null, [[1, 44, 48, 51]]);
       }))();
     },
     //over issue model complete data
@@ -42491,20 +42652,20 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       $("#overIssue_model").modal('show');
     },
     addOverIssueTicket: function addOverIssueTicket(dataEnter) {
-      var _this43 = this;
+      var _this44 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee42() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee43() {
         var data, resOverIssue;
-        return _regeneratorRuntime().wrap(function _callee42$(_context42) {
+        return _regeneratorRuntime().wrap(function _callee43$(_context43) {
           while (1) {
-            switch (_context42.prev = _context42.next) {
+            switch (_context43.prev = _context43.next) {
               case 0:
                 if (!(dataEnter.reason == '' || typeof dataEnter.reason == 'undefined')) {
-                  _context42.next = 2;
+                  _context43.next = 2;
                   break;
                 }
 
-                return _context42.abrupt("return", swal({
+                return _context43.abrupt("return", swal({
                   title: "Required!!",
                   text: "Remarks is Required!",
                   icon: "error",
@@ -42522,11 +42683,11 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   percentage: dataEnter.percentage,
                   remarks: dataEnter.reason
                 };
-                _context42.next = 5;
-                return _this43.callApi("post", "booking/overIssueAdd", data);
+                _context43.next = 5;
+                return _this44.callApi("post", "booking/overIssueAdd", data);
 
               case 5:
-                resOverIssue = _context42.sent;
+                resOverIssue = _context43.sent;
 
                 if (resOverIssue.status == 200) {
                   swal({
@@ -42536,9 +42697,9 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                     timer: 2000
                   });
 
-                  _this43.fetchScheduleData();
+                  _this44.fetchScheduleData();
 
-                  _this43.closeModal();
+                  _this44.closeModal();
                 }
 
                 if (resOverIssue.status == 422 && resOverIssue.data.message) {
@@ -42571,23 +42732,23 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 9:
               case "end":
-                return _context42.stop();
+                return _context43.stop();
             }
           }
-        }, _callee42);
+        }, _callee43);
       }))();
     },
     //ELT MODEL DATA
     passDataToEltModel: function passDataToEltModel(data) {
-      var _this44 = this;
+      var _this45 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee43() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee44() {
         var resELT;
-        return _regeneratorRuntime().wrap(function _callee43$(_context43) {
+        return _regeneratorRuntime().wrap(function _callee44$(_context44) {
           while (1) {
-            switch (_context43.prev = _context43.next) {
+            switch (_context44.prev = _context44.next) {
               case 0:
-                _this44.eltData = {
+                _this45.eltData = {
                   dataDate: data.date,
                   dataCustomer: data.customer_id,
                   dataSchedule: data.schedule_id,
@@ -42596,50 +42757,50 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   dataSeat_no: data.seat_no,
                   dataSeatFare: data.seat_fare
                 };
-                _context43.next = 3;
-                return _this44.callApi("post", "booking/elt/fetch/old", data);
+                _context44.next = 3;
+                return _this45.callApi("post", "booking/elt/fetch/old", data);
 
               case 3:
-                resELT = _context43.sent;
+                resELT = _context44.sent;
 
                 if (resELT.status == 200) {
-                  _this44.editAbleELT = true;
-                  _this44.eltData.eltWeight = resELT.data.elt_weight;
-                  _this44.eltData.eltPrice = resELT.data.elt_price;
-                  _this44.eltData.dataDescription = resELT.data.elt_description;
-                  _this44.eltData.alreadyExist = resELT.data.alreadyExist;
+                  _this45.editAbleELT = true;
+                  _this45.eltData.eltWeight = resELT.data.elt_weight;
+                  _this45.eltData.eltPrice = resELT.data.elt_price;
+                  _this45.eltData.dataDescription = resELT.data.elt_description;
+                  _this45.eltData.alreadyExist = resELT.data.alreadyExist;
                 } else if (resELT.status == 204) {
-                  _this44.editAbleELT = false;
-                  _this44.eltData.eltWeight = '';
-                  _this44.eltData.eltPrice = '';
-                  _this44.eltData.dataDescription = '';
+                  _this45.editAbleELT = false;
+                  _this45.eltData.eltWeight = '';
+                  _this45.eltData.eltPrice = '';
+                  _this45.eltData.dataDescription = '';
                 }
 
                 $("#addELTModel").modal('show');
 
               case 6:
               case "end":
-                return _context43.stop();
+                return _context44.stop();
             }
           }
-        }, _callee43);
+        }, _callee44);
       }))();
     },
     addEltToTicket: function addEltToTicket(dataEnter) {
-      var _this45 = this;
+      var _this46 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee44() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee45() {
         var data, resOverIssue;
-        return _regeneratorRuntime().wrap(function _callee44$(_context44) {
+        return _regeneratorRuntime().wrap(function _callee45$(_context45) {
           while (1) {
-            switch (_context44.prev = _context44.next) {
+            switch (_context45.prev = _context45.next) {
               case 0:
                 if (!(dataEnter.eltWeight == '' || typeof dataEnter.eltWeight == 'undefined')) {
-                  _context44.next = 2;
+                  _context45.next = 2;
                   break;
                 }
 
-                return _context44.abrupt("return", swal({
+                return _context45.abrupt("return", swal({
                   title: "required!",
                   text: "Weight is Required",
                   icon: "error",
@@ -42648,11 +42809,11 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 2:
                 if (!(dataEnter.eltPrice == '' || typeof dataEnter.eltPrice == 'undefined')) {
-                  _context44.next = 4;
+                  _context45.next = 4;
                   break;
                 }
 
-                return _context44.abrupt("return", swal({
+                return _context45.abrupt("return", swal({
                   title: "required!",
                   text: "Price is Required",
                   icon: "error",
@@ -42673,21 +42834,21 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   eltDescription: dataEnter.dataDescription,
                   alreadyExist: dataEnter.alreadyExist
                 };
-                _this45.EltButton = true;
-                _context44.next = 8;
-                return _this45.callApi("post", "booking/elt", data);
+                _this46.EltButton = true;
+                _context45.next = 8;
+                return _this46.callApi("post", "booking/elt", data);
 
               case 8:
-                resOverIssue = _context44.sent;
+                resOverIssue = _context45.sent;
 
                 if (resOverIssue.status == 201) {
-                  _this45.EltButton = false;
-                  _this45.eltIds = resOverIssue.data.id;
+                  _this46.EltButton = false;
+                  _this46.eltIds = resOverIssue.data.id;
 
-                  _this45.fetchScheduleData();
+                  _this46.fetchScheduleData();
 
                   setTimeout(function () {
-                    _this45.$refs.refElt.submit();
+                    _this46.$refs.refElt.submit();
                   }, 700);
                   swal({
                     title: "Success",
@@ -42696,17 +42857,17 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                     timer: 2000
                   });
 
-                  _this45.closeModal();
+                  _this46.closeModal();
                 }
 
                 if (resOverIssue.status == 200) {
-                  _this45.EltButton = false;
-                  _this45.eltIds = resOverIssue.data.id;
+                  _this46.EltButton = false;
+                  _this46.eltIds = resOverIssue.data.id;
 
-                  _this45.fetchScheduleData();
+                  _this46.fetchScheduleData();
 
                   setTimeout(function () {
-                    _this45.$refs.refElt.submit();
+                    _this46.$refs.refElt.submit();
                   }, 700);
                   swal({
                     title: "Success",
@@ -42715,11 +42876,11 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                     timer: 2000
                   });
 
-                  _this45.closeModal();
+                  _this46.closeModal();
                 }
 
                 if (resOverIssue.status == 422 && resOverIssue.data.message) {
-                  _this45.EltButton = false;
+                  _this46.EltButton = false;
                   swal({
                     title: "Error",
                     text: resOverIssue.data.message,
@@ -42727,14 +42888,14 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                     timer: 2000
                   });
 
-                  _this45.closeModal();
+                  _this46.closeModal();
                 }
 
                 if (resOverIssue.status == 422) {
                   (function () {
-                    _this45.EltButton = false;
+                    _this46.EltButton = false;
 
-                    _this45.closeModal();
+                    _this46.closeModal();
 
                     var errorContent = "";
                     var count = 0;
@@ -42755,30 +42916,30 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 13:
               case "end":
-                return _context44.stop();
+                return _context45.stop();
             }
           }
-        }, _callee44);
+        }, _callee45);
       }))();
     },
     allRescheduleData: function allRescheduleData() {
-      var _this46 = this;
+      var _this47 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee45() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee46() {
         var arraySingleRescheduleData, oldSeats, totalFare, resReDepartureCity;
-        return _regeneratorRuntime().wrap(function _callee45$(_context45) {
+        return _regeneratorRuntime().wrap(function _callee46$(_context46) {
           while (1) {
-            switch (_context45.prev = _context45.next) {
+            switch (_context46.prev = _context46.next) {
               case 0:
                 arraySingleRescheduleData = [];
                 oldSeats = [];
                 totalFare = 0;
 
-                _this46.resetRescheduleSelection();
+                _this47.resetRescheduleSelection();
 
-                _this46.reSpecificCities = [];
-                _this46.rescheduleData.rescheduleSchedule = [];
-                Object.entries(_this46.selectedSeatDataBackEnd).forEach(function (singleSeat, i) {
+                _this47.reSpecificCities = [];
+                _this47.rescheduleData.rescheduleSchedule = [];
+                Object.entries(_this47.selectedSeatDataBackEnd).forEach(function (singleSeat, i) {
                   var _singleSeat$1$0$disco;
 
                   var singlePostData = {};
@@ -42797,34 +42958,34 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   arraySingleRescheduleData['totalFare'] = totalFare;
                   arraySingleRescheduleData['oldSeats'] = oldSeats;
                 });
-                _this46.mainAllRescheduleData = arraySingleRescheduleData;
-                _this46.rescheduleData.dataDepartureCity = parseInt(_this46.mainAllRescheduleData[0].dataDepartureCity);
-                _this46.rescheduleData.rescheduleDate = _this46.mainAllRescheduleData[0].rescheduleDate;
-                _this46.rescheduleData.rescheduleSchedule = 0;
+                _this47.mainAllRescheduleData = arraySingleRescheduleData;
+                _this47.rescheduleData.dataDepartureCity = parseInt(_this47.mainAllRescheduleData[0].dataDepartureCity);
+                _this47.rescheduleData.rescheduleDate = _this47.mainAllRescheduleData[0].rescheduleDate;
+                _this47.rescheduleData.rescheduleSchedule = 0;
 
-                if (!(parseInt(_this46.rescheduleData.dataDepartureCity) == 0)) {
-                  _context45.next = 15;
+                if (!(parseInt(_this47.rescheduleData.dataDepartureCity) == 0)) {
+                  _context46.next = 15;
                   break;
                 }
 
-                _this46.rescheduleData.rescheduleDestinationCity = 0;
-                _context45.next = 19;
+                _this47.rescheduleData.rescheduleDestinationCity = 0;
+                _context46.next = 19;
                 break;
 
               case 15:
-                _context45.next = 17;
-                return _this46.callApi("post", "booking/getDestination", {
-                  id: _this46.mainAllRescheduleData[0].dataDepartureCity
+                _context46.next = 17;
+                return _this47.callApi("post", "booking/getDestination", {
+                  id: _this47.mainAllRescheduleData[0].dataDepartureCity
                 });
 
               case 17:
-                resReDepartureCity = _context45.sent;
+                resReDepartureCity = _context46.sent;
 
                 if (resReDepartureCity.length == 0) {
-                  _this46.rescheduleData.rescheduleDestinationCity = 0;
+                  _this47.rescheduleData.rescheduleDestinationCity = 0;
                 } else {
-                  _this46.rescheduleData.rescheduleDestinationCity = 0;
-                  _this46.reSpecificCities = resReDepartureCity.data;
+                  _this47.rescheduleData.rescheduleDestinationCity = 0;
+                  _this47.reSpecificCities = resReDepartureCity.data;
                 }
 
               case 19:
@@ -42832,27 +42993,27 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 20:
               case "end":
-                return _context45.stop();
+                return _context46.stop();
             }
           }
-        }, _callee45);
+        }, _callee46);
       }))();
     },
     // Reschedule model
     passDataToRescheduleModel: function passDataToRescheduleModel(data) {
-      var _this47 = this;
+      var _this48 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee46() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee47() {
         var resReDepartureCity;
-        return _regeneratorRuntime().wrap(function _callee46$(_context46) {
+        return _regeneratorRuntime().wrap(function _callee47$(_context47) {
           while (1) {
-            switch (_context46.prev = _context46.next) {
+            switch (_context47.prev = _context47.next) {
               case 0:
-                _this47.resetRescheduleSelection();
+                _this48.resetRescheduleSelection();
 
-                _this47.mainAllRescheduleData = [];
-                _this47.reSpecificCities = [];
-                _this47.rescheduleData = {
+                _this48.mainAllRescheduleData = [];
+                _this48.reSpecificCities = [];
+                _this48.rescheduleData = {
                   rescheduleDate: data.date,
                   existingDate: data.date,
                   dataCustomer: data.customer_id,
@@ -42864,33 +43025,33 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   dataSeatDiscount: data.discount,
                   dataAll: data
                 };
-                _this47.mainAllRescheduleData[0] = _this47.rescheduleData;
-                _this47.mainAllRescheduleData.totalFare = parseInt(_this47.rescheduleData.dataSeatFare) - parseInt(_this47.rescheduleData.dataSeatDiscount);
-                _this47.mainAllRescheduleData.oldSeats = _this47.rescheduleData.dataSeat_no;
+                _this48.mainAllRescheduleData[0] = _this48.rescheduleData;
+                _this48.mainAllRescheduleData.totalFare = parseInt(_this48.rescheduleData.dataSeatFare) - parseInt(_this48.rescheduleData.dataSeatDiscount);
+                _this48.mainAllRescheduleData.oldSeats = _this48.rescheduleData.dataSeat_no;
 
-                if (!(parseInt(_this47.rescheduleData.dataDepartureCity) == 0)) {
-                  _context46.next = 11;
+                if (!(parseInt(_this48.rescheduleData.dataDepartureCity) == 0)) {
+                  _context47.next = 11;
                   break;
                 }
 
-                _this47.rescheduleData.rescheduleDestinationCity = 0;
-                _context46.next = 15;
+                _this48.rescheduleData.rescheduleDestinationCity = 0;
+                _context47.next = 15;
                 break;
 
               case 11:
-                _context46.next = 13;
-                return _this47.callApi("post", "booking/getDestination", {
-                  id: parseInt(_this47.rescheduleData.dataDepartureCity)
+                _context47.next = 13;
+                return _this48.callApi("post", "booking/getDestination", {
+                  id: parseInt(_this48.rescheduleData.dataDepartureCity)
                 });
 
               case 13:
-                resReDepartureCity = _context46.sent;
+                resReDepartureCity = _context47.sent;
 
                 if (resReDepartureCity.length == 0) {
-                  _this47.rescheduleData.rescheduleDestinationCity = 0;
+                  _this48.rescheduleData.rescheduleDestinationCity = 0;
                 } else {
-                  _this47.rescheduleData.rescheduleDestinationCity = 0;
-                  _this47.reSpecificCities = resReDepartureCity.data;
+                  _this48.rescheduleData.rescheduleDestinationCity = 0;
+                  _this48.reSpecificCities = resReDepartureCity.data;
                 }
 
               case 15:
@@ -42898,32 +43059,32 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 16:
               case "end":
-                return _context46.stop();
+                return _context47.stop();
             }
           }
-        }, _callee46);
+        }, _callee47);
       }))();
     },
     dropScheduleData: function dropScheduleData() {
-      var _this48 = this;
+      var _this49 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee47() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee48() {
         var resDropSchedule;
-        return _regeneratorRuntime().wrap(function _callee47$(_context47) {
+        return _regeneratorRuntime().wrap(function _callee48$(_context48) {
           while (1) {
-            switch (_context47.prev = _context47.next) {
+            switch (_context48.prev = _context48.next) {
               case 0:
-                _this48.dropScheduleButton = true;
-                _context47.next = 3;
-                return _this48.callApi("post", "booking/dropSchedule", _this48.dropScheduleFormData);
+                _this49.dropScheduleButton = true;
+                _context48.next = 3;
+                return _this49.callApi("post", "booking/dropSchedule", _this49.dropScheduleFormData);
 
               case 3:
-                resDropSchedule = _context47.sent;
+                resDropSchedule = _context48.sent;
 
                 if (resDropSchedule.status == 200) {
-                  _this48.dropScheduleButton = false;
+                  _this49.dropScheduleButton = false;
 
-                  _this48.busDropCheck();
+                  _this49.busDropCheck();
 
                   swal({
                     title: "Success",
@@ -42932,12 +43093,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                     timer: 2000
                   });
 
-                  _this48.closeModal();
+                  _this49.closeModal();
                 }
 
                 if (resDropSchedule.status == 422) {
                   (function () {
-                    _this48.dropScheduleButton = false;
+                    _this49.dropScheduleButton = false;
                     var errorContent = "";
                     var count = 0;
 
@@ -42957,41 +43118,41 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
               case 6:
               case "end":
-                return _context47.stop();
+                return _context48.stop();
             }
           }
-        }, _callee47);
+        }, _callee48);
       }))();
     },
     rescheduleSeats: function rescheduleSeats() {
-      var _this49 = this;
+      var _this50 = this;
 
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee48() {
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee49() {
         var requestedRefund, remainingRefund, resReschedule, _ret3;
 
-        return _regeneratorRuntime().wrap(function _callee48$(_context48) {
+        return _regeneratorRuntime().wrap(function _callee49$(_context49) {
           while (1) {
-            switch (_context48.prev = _context48.next) {
+            switch (_context49.prev = _context49.next) {
               case 0:
-                if (!(_this49.alreadyBookedSeat.length != _this49.mainAllRescheduleData.length)) {
-                  _context48.next = 2;
+                if (!(_this50.alreadyBookedSeat.length != _this50.mainAllRescheduleData.length)) {
+                  _context49.next = 2;
                   break;
                 }
 
-                return _context48.abrupt("return", swal({
+                return _context49.abrupt("return", swal({
                   title: "Incomplete Seat Selection",
-                  text: "Please select exactly " + _this49.mainAllRescheduleData.length + " replacement seat(s) before rescheduling.",
+                  text: "Please select exactly " + _this50.mainAllRescheduleData.length + " replacement seat(s) before rescheduling.",
                   icon: "error",
                   timer: 2000
                 }));
 
               case 2:
-                if (!(parseInt(_this49.rescheduleData.dataDepartureCity) == 0)) {
-                  _context48.next = 4;
+                if (!(parseInt(_this50.rescheduleData.dataDepartureCity) == 0)) {
+                  _context49.next = 4;
                   break;
                 }
 
-                return _context48.abrupt("return", swal({
+                return _context49.abrupt("return", swal({
                   title: "Required!!",
                   text: "Please Select Departure City",
                   icon: "error",
@@ -42999,12 +43160,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 4:
-                if (!(_this49.rescheduleData.rescheduleDestinationCity == 0)) {
-                  _context48.next = 6;
+                if (!(_this50.rescheduleData.rescheduleDestinationCity == 0)) {
+                  _context49.next = 6;
                   break;
                 }
 
-                return _context48.abrupt("return", swal({
+                return _context49.abrupt("return", swal({
                   title: "Required!!",
                   text: "Please Select Destination City",
                   icon: "error",
@@ -43012,12 +43173,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 6:
-                if (!(_this49.rescheduleData.rescheduleDate == '' || typeof _this49.rescheduleData.rescheduleDate == 'undefined')) {
-                  _context48.next = 8;
+                if (!(_this50.rescheduleData.rescheduleDate == '' || typeof _this50.rescheduleData.rescheduleDate == 'undefined')) {
+                  _context49.next = 8;
                   break;
                 }
 
-                return _context48.abrupt("return", swal({
+                return _context49.abrupt("return", swal({
                   title: "Required!!",
                   text: "Date is Required",
                   icon: "error",
@@ -43025,12 +43186,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 8:
-                if (!(_this49.rescheduleData.rescheduleSchedule == 0)) {
-                  _context48.next = 10;
+                if (!(_this50.rescheduleData.rescheduleSchedule == 0)) {
+                  _context49.next = 10;
                   break;
                 }
 
-                return _context48.abrupt("return", swal({
+                return _context49.abrupt("return", swal({
                   title: "Required!!",
                   text: "Please Select Departure Time!!",
                   icon: "error",
@@ -43038,16 +43199,16 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 10:
-                requestedRefund = Number(_this49.rescheduleRefundAmount || 0);
+                requestedRefund = Number(_this50.rescheduleRefundAmount || 0);
 
-                if (!(!Number.isFinite(requestedRefund) || requestedRefund < 0 || requestedRefund > _this49.rescheduleMaximumRefund)) {
-                  _context48.next = 13;
+                if (!(!Number.isFinite(requestedRefund) || requestedRefund < 0 || requestedRefund > _this50.rescheduleMaximumRefund)) {
+                  _context49.next = 13;
                   break;
                 }
 
-                return _context48.abrupt("return", swal({
+                return _context49.abrupt("return", swal({
                   title: "Invalid Refund Amount",
-                  text: "Refund amount must be between Rs 0 and Rs " + _this49.formatRescheduleAmount(_this49.rescheduleMaximumRefund),
+                  text: "Refund amount must be between Rs 0 and Rs " + _this50.formatRescheduleAmount(_this50.rescheduleMaximumRefund),
                   icon: "error",
                   timer: 2500
                 }));
@@ -43055,20 +43216,20 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
               case 13:
                 remainingRefund = requestedRefund;
 
-                _this49.mainAllRescheduleData.map(function (single, index) {
-                  single.selected_seatNo = _this49.alreadyBookedSeat[index];
-                  single.selected_seatClass = _this49.alreadyBookedSeatClass[index];
-                  single.selected_seatFare = _this49.alreadyBookedSeatFare[index];
-                  single.reason = _this49.rescheduleData.reason;
-                  single.rescheduleDate = _this49.rescheduleData.rescheduleDate;
-                  single.rescheduleSchedule = _this49.rescheduleData.rescheduleSchedule;
-                  single.rescheduleType = _this49.rescheduleSeatType;
-                  single.overIssueReschedule = _this49.overIssueScheduleCheckBox;
-                  single.newDepartureTime = _this49.rescheduleData.rescheduleSchedule;
-                  single.rescheduleDiscount = _this49.rescheduleDiscount;
-                  single.dataDepartureCity = parseInt(_this49.rescheduleData.dataDepartureCity);
-                  single.dataDestination = _this49.rescheduleData.rescheduleDestinationCity;
-                  single.departure_time = _this49.rescheduleData.departure_time;
+                _this50.mainAllRescheduleData.map(function (single, index) {
+                  single.selected_seatNo = _this50.alreadyBookedSeat[index];
+                  single.selected_seatClass = _this50.alreadyBookedSeatClass[index];
+                  single.selected_seatFare = _this50.alreadyBookedSeatFare[index];
+                  single.reason = _this50.rescheduleData.reason;
+                  single.rescheduleDate = _this50.rescheduleData.rescheduleDate;
+                  single.rescheduleSchedule = _this50.rescheduleData.rescheduleSchedule;
+                  single.rescheduleType = _this50.rescheduleSeatType;
+                  single.overIssueReschedule = _this50.overIssueScheduleCheckBox;
+                  single.newDepartureTime = _this50.rescheduleData.rescheduleSchedule;
+                  single.rescheduleDiscount = _this50.rescheduleDiscount;
+                  single.dataDepartureCity = parseInt(_this50.rescheduleData.dataDepartureCity);
+                  single.dataDestination = _this50.rescheduleData.rescheduleDestinationCity;
+                  single.departure_time = _this50.rescheduleData.departure_time;
                   var ticket = single.dataAll || {};
                   var originalPaidFare = Number(ticket.seat_fare || 0) - Number(ticket.discount || 0);
                   var maximumSeatRefund = Math.max(0, originalPaidFare - Number(single.selected_seatFare || 0));
@@ -43076,22 +43237,22 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   remainingRefund -= single.refund_amount;
                 });
 
-                _this49.loadingRescheduleButton = true;
-                _context48.next = 18;
-                return _this49.callApi("post", "booking/store", {
-                  'data': _this49.mainAllRescheduleData,
+                _this50.loadingRescheduleButton = true;
+                _context49.next = 18;
+                return _this50.callApi("post", "booking/store", {
+                  'data': _this50.mainAllRescheduleData,
                   "rc_flag": 1
                 });
 
               case 18:
-                resReschedule = _context48.sent;
+                resReschedule = _context49.sent;
 
                 if (!(resReschedule.status == 200)) {
-                  _context48.next = 27;
+                  _context49.next = 27;
                   break;
                 }
 
-                _this49.loadingRescheduleButton = false;
+                _this50.loadingRescheduleButton = false;
                 swal({
                   title: "Success",
                   text: "Seat Reschedule Successfully",
@@ -43099,24 +43260,24 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   timer: 2000
                 });
 
-                _this49.fetchScheduleData();
+                _this50.fetchScheduleData();
 
-                _this49.fetchReScheduleData();
+                _this50.fetchReScheduleData();
 
-                _this49.closeModal();
+                _this50.closeModal();
 
-                _context48.next = 31;
+                _context49.next = 31;
                 break;
 
               case 27:
                 if (!(resReschedule.status == 422)) {
-                  _context48.next = 31;
+                  _context49.next = 31;
                   break;
                 }
 
                 _ret3 = function () {
-                  _this49.loadingRescheduleButton = false;
-                  if (_this49.showQuotaError(resReschedule)) return {
+                  _this50.loadingRescheduleButton = false;
+                  if (_this50.showQuotaError(resReschedule)) return {
                     v: void 0
                   };
                   var errorContent = "";
@@ -43136,30 +43297,30 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }();
 
                 if (!(_typeof(_ret3) === "object")) {
-                  _context48.next = 31;
+                  _context49.next = 31;
                   break;
                 }
 
-                return _context48.abrupt("return", _ret3.v);
+                return _context49.abrupt("return", _ret3.v);
 
               case 31:
               case "end":
-                return _context48.stop();
+                return _context49.stop();
             }
           }
-        }, _callee48);
+        }, _callee49);
       }))();
     },
     // Duplicate Ticket
     duplicateTicket: function duplicateTicket(data) {
-      var _this50 = this;
+      var _this51 = this;
 
       this.ticketsId = data.id;
       setTimeout(function () {
         if (data.type == "booked" || data.type == "over-issue") {
-          _this50.$refs.refDuplicateTicket.submit();
+          _this51.$refs.refDuplicateTicket.submit();
 
-          _this50.closeModal();
+          _this51.closeModal();
         } else {
           swal({
             title: "OOppss!!!",
@@ -43168,139 +43329,23 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
             timer: 2000
           });
 
-          _this50.closeModal();
+          _this51.closeModal();
         }
       }, 700);
     },
     // Duplicate All Ticket
     allTicketDuplicate: function allTicketDuplicate() {
-      var _this51 = this;
+      var _this52 = this;
 
       this.duplicateAllTicket = this.duplicateAllTicket.join('-');
       setTimeout(function () {
-        _this51.$refs.refDuplicateAllTicket.submit();
+        _this52.$refs.refDuplicateAllTicket.submit();
 
-        _this51.closeModal();
+        _this52.closeModal();
       }, 700);
     },
     // Get Passengers list
     getCustomerList: function getCustomerList() {
-      var _this52 = this;
-
-      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee49() {
-        var resCheckedBus;
-        return _regeneratorRuntime().wrap(function _callee49$(_context49) {
-          while (1) {
-            switch (_context49.prev = _context49.next) {
-              case 0:
-                if (!(_this52.addForm.departureCity == 0)) {
-                  _context49.next = 2;
-                  break;
-                }
-
-                return _context49.abrupt("return", swal({
-                  title: "Required!",
-                  text: "Please Select Departure City",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 2:
-                if (!(_this52.addForm.destinationCity == 0)) {
-                  _context49.next = 4;
-                  break;
-                }
-
-                return _context49.abrupt("return", swal({
-                  title: "Required!",
-                  text: "Please Select Destination City",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 4:
-                if (_this52.addForm.date) {
-                  _context49.next = 6;
-                  break;
-                }
-
-                return _context49.abrupt("return", swal({
-                  title: "Required!",
-                  text: "Date is Required",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 6:
-                if (!(_this52.addForm.schedule == 0)) {
-                  _context49.next = 8;
-                  break;
-                }
-
-                return _context49.abrupt("return", swal({
-                  title: "Required!",
-                  text: "Departure Time is Required",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 8:
-                if (!_this52.checkForSubmenuButtons('check-assigned-bus')) {
-                  _context49.next = 20;
-                  break;
-                }
-
-                _context49.next = 11;
-                return _this52.callApi("post", "booking/check/bus/assigned", {
-                  scheduleId: _this52.addForm.schedule,
-                  date: _this52.addForm.date,
-                  departureCity: _this52.addForm.departureCity,
-                  destinationCity: _this52.addForm.destinationCity
-                });
-
-              case 11:
-                resCheckedBus = _context49.sent;
-
-                if (!(resCheckedBus.status == 200)) {
-                  _context49.next = 16;
-                  break;
-                }
-
-                _this52.$refs.refPassengerList.submit();
-
-                _context49.next = 18;
-                break;
-
-              case 16:
-                if (!(resCheckedBus.status == 204)) {
-                  _context49.next = 18;
-                  break;
-                }
-
-                return _context49.abrupt("return", swal({
-                  title: "OOPS!!",
-                  text: "Please Assign Bus First!",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 18:
-                _context49.next = 21;
-                break;
-
-              case 20:
-                _this52.$refs.refPassengerList.submit();
-
-              case 21:
-              case "end":
-                return _context49.stop();
-            }
-          }
-        }, _callee49);
-      }))();
-    },
-    // Get Terminal Invoice
-    getTerminalInvoice: function getTerminalInvoice() {
       var _this53 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee50() {
@@ -43361,25 +43406,12 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 8:
-                if (!(_this53.addForm.terminalId == 0 && _this53.$store.state.user.terminal_id == null)) {
-                  _context50.next = 10;
-                  break;
-                }
-
-                return _context50.abrupt("return", swal({
-                  title: "Required!",
-                  text: "Terminal is Required! Please Select it From DropDown or Assign Terminal to your Account",
-                  icon: "error",
-                  timer: 2000
-                }));
-
-              case 10:
                 if (!_this53.checkForSubmenuButtons('check-assigned-bus')) {
-                  _context50.next = 22;
+                  _context50.next = 20;
                   break;
                 }
 
-                _context50.next = 13;
+                _context50.next = 11;
                 return _this53.callApi("post", "booking/check/bus/assigned", {
                   scheduleId: _this53.addForm.schedule,
                   date: _this53.addForm.date,
@@ -43387,22 +43419,22 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   destinationCity: _this53.addForm.destinationCity
                 });
 
-              case 13:
+              case 11:
                 resCheckedBus = _context50.sent;
 
                 if (!(resCheckedBus.status == 200)) {
-                  _context50.next = 18;
+                  _context50.next = 16;
                   break;
                 }
 
-                _this53.$refs.refTerminalInvoice.submit();
+                _this53.$refs.refPassengerList.submit();
 
-                _context50.next = 20;
+                _context50.next = 18;
                 break;
 
-              case 18:
+              case 16:
                 if (!(resCheckedBus.status == 204)) {
-                  _context50.next = 20;
+                  _context50.next = 18;
                   break;
                 }
 
@@ -43413,14 +43445,14 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   timer: 2000
                 }));
 
-              case 20:
-                _context50.next = 23;
+              case 18:
+                _context50.next = 21;
                 break;
 
-              case 22:
-                _this53.$refs.refTerminalInvoice.submit();
+              case 20:
+                _this53.$refs.refPassengerList.submit();
 
-              case 23:
+              case 21:
               case "end":
                 return _context50.stop();
             }
@@ -43428,8 +43460,8 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
         }, _callee50);
       }))();
     },
-    // Get Bus Invoice
-    getBusInvoice: function getBusInvoice() {
+    // Get Terminal Invoice
+    getTerminalInvoice: function getTerminalInvoice() {
       var _this54 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee51() {
@@ -43490,12 +43522,25 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                 }));
 
               case 8:
-                if (!_this54.checkForSubmenuButtons('check-assign-bus')) {
-                  _context51.next = 20;
+                if (!(_this54.addForm.terminalId == 0 && _this54.$store.state.user.terminal_id == null)) {
+                  _context51.next = 10;
                   break;
                 }
 
-                _context51.next = 11;
+                return _context51.abrupt("return", swal({
+                  title: "Required!",
+                  text: "Terminal is Required! Please Select it From DropDown or Assign Terminal to your Account",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 10:
+                if (!_this54.checkForSubmenuButtons('check-assigned-bus')) {
+                  _context51.next = 22;
+                  break;
+                }
+
+                _context51.next = 13;
                 return _this54.callApi("post", "booking/check/bus/assigned", {
                   scheduleId: _this54.addForm.schedule,
                   date: _this54.addForm.date,
@@ -43503,22 +43548,22 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   destinationCity: _this54.addForm.destinationCity
                 });
 
-              case 11:
+              case 13:
                 resCheckedBus = _context51.sent;
 
                 if (!(resCheckedBus.status == 200)) {
-                  _context51.next = 16;
+                  _context51.next = 18;
                   break;
                 }
 
-                _this54.$refs.refBusInvoice.submit();
+                _this54.$refs.refTerminalInvoice.submit();
 
-                _context51.next = 18;
+                _context51.next = 20;
                 break;
 
-              case 16:
+              case 18:
                 if (!(resCheckedBus.status == 204)) {
-                  _context51.next = 18;
+                  _context51.next = 20;
                   break;
                 }
 
@@ -43529,19 +43574,135 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
                   timer: 2000
                 }));
 
-              case 18:
-                _context51.next = 21;
+              case 20:
+                _context51.next = 23;
                 break;
 
-              case 20:
-                _this54.$refs.refBusInvoice.submit();
+              case 22:
+                _this54.$refs.refTerminalInvoice.submit();
 
-              case 21:
+              case 23:
               case "end":
                 return _context51.stop();
             }
           }
         }, _callee51);
+      }))();
+    },
+    // Get Bus Invoice
+    getBusInvoice: function getBusInvoice() {
+      var _this55 = this;
+
+      return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee52() {
+        var resCheckedBus;
+        return _regeneratorRuntime().wrap(function _callee52$(_context52) {
+          while (1) {
+            switch (_context52.prev = _context52.next) {
+              case 0:
+                if (!(_this55.addForm.departureCity == 0)) {
+                  _context52.next = 2;
+                  break;
+                }
+
+                return _context52.abrupt("return", swal({
+                  title: "Required!",
+                  text: "Please Select Departure City",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 2:
+                if (!(_this55.addForm.destinationCity == 0)) {
+                  _context52.next = 4;
+                  break;
+                }
+
+                return _context52.abrupt("return", swal({
+                  title: "Required!",
+                  text: "Please Select Destination City",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 4:
+                if (_this55.addForm.date) {
+                  _context52.next = 6;
+                  break;
+                }
+
+                return _context52.abrupt("return", swal({
+                  title: "Required!",
+                  text: "Date is Required",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 6:
+                if (!(_this55.addForm.schedule == 0)) {
+                  _context52.next = 8;
+                  break;
+                }
+
+                return _context52.abrupt("return", swal({
+                  title: "Required!",
+                  text: "Departure Time is Required",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 8:
+                if (!_this55.checkForSubmenuButtons('check-assign-bus')) {
+                  _context52.next = 20;
+                  break;
+                }
+
+                _context52.next = 11;
+                return _this55.callApi("post", "booking/check/bus/assigned", {
+                  scheduleId: _this55.addForm.schedule,
+                  date: _this55.addForm.date,
+                  departureCity: _this55.addForm.departureCity,
+                  destinationCity: _this55.addForm.destinationCity
+                });
+
+              case 11:
+                resCheckedBus = _context52.sent;
+
+                if (!(resCheckedBus.status == 200)) {
+                  _context52.next = 16;
+                  break;
+                }
+
+                _this55.$refs.refBusInvoice.submit();
+
+                _context52.next = 18;
+                break;
+
+              case 16:
+                if (!(resCheckedBus.status == 204)) {
+                  _context52.next = 18;
+                  break;
+                }
+
+                return _context52.abrupt("return", swal({
+                  title: "OOPS!!",
+                  text: "Please Assign Bus First!",
+                  icon: "error",
+                  timer: 2000
+                }));
+
+              case 18:
+                _context52.next = 21;
+                break;
+
+              case 20:
+                _this55.$refs.refBusInvoice.submit();
+
+              case 21:
+              case "end":
+                return _context52.stop();
+            }
+          }
+        }, _callee52);
       }))();
     },
     formatRescheduleAmount: function formatRescheduleAmount(value) {
@@ -43567,15 +43728,6 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
     }
   },
   watch: {
-    'addForm.terminalId': function addFormTerminalId(newVal) {
-      if (!this.$store.state.user) {
-        return;
-      }
-
-      this.$store.commit("updateUser", _objectSpread(_objectSpread({}, this.$store.state.user), {}, {
-        terminal_id: newVal
-      }));
-    },
     hasAnySeatSelected: function hasAnySeatSelected(val) {
       if (!val) {
         // Reset discount
@@ -43625,10 +43777,10 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
     },
     selectedTerminal: function selectedTerminal() {
       var _this$terminals$find,
-          _this55 = this;
+          _this56 = this;
 
       return (_this$terminals$find = this.terminals.find(function (terminal) {
-        return Number(terminal.id) === Number(_this55.addForm.terminalId);
+        return Number(terminal.id) === Number(_this56.addForm.terminalId);
       })) !== null && _this$terminals$find !== void 0 ? _this$terminals$find : null;
     },
     isOnlineTerminalSelected: function isOnlineTerminalSelected() {
@@ -43662,7 +43814,7 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
       return this.rescheduleNewSeatFare - this.rescheduleFareAdjustment;
     },
     rescheduleMaximumRefund: function rescheduleMaximumRefund() {
-      var _this56 = this;
+      var _this57 = this;
 
       if (!this.rescheduleSelectionComplete) {
         return 0;
@@ -43673,7 +43825,7 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 
         var ticket = (_item$dataAll2 = item === null || item === void 0 ? void 0 : item.dataAll) !== null && _item$dataAll2 !== void 0 ? _item$dataAll2 : {};
         var originalPaidFare = Number(ticket.seat_fare || 0) - Number(ticket.discount || 0);
-        var newSeatFare = Number(_this56.alreadyBookedSeatFare[index] || 0);
+        var newSeatFare = Number(_this57.alreadyBookedSeatFare[index] || 0);
         return total + Math.max(0, originalPaidFare - newSeatFare);
       }, 0);
     },
@@ -107984,7 +108136,9 @@ var _hoisted_93 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_94 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_94 = ["disabled"];
+
+var _hoisted_95 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "0"
   }, "Select Terminal", -1
@@ -107992,28 +108146,28 @@ var _hoisted_94 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_95 = ["value"];
-var _hoisted_96 = {
+var _hoisted_96 = ["value"];
+var _hoisted_97 = {
   key: 1,
   "class": "col-md-6"
 };
-var _hoisted_97 = {
+var _hoisted_98 = {
   "class": "form-group mb-0"
 };
-var _hoisted_98 = {
+var _hoisted_99 = {
   key: 0,
   "class": "text-danger ml-1"
 };
-var _hoisted_99 = ["required"];
-var _hoisted_100 = {
+var _hoisted_100 = ["required"];
+var _hoisted_101 = {
   "class": "col-md-6"
 };
-var _hoisted_101 = {
+var _hoisted_102 = {
   key: 0,
   "class": "form-group mb-0"
 };
 
-var _hoisted_102 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_103 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "Terminals",
     "class": "mb-0"
@@ -108022,7 +108176,7 @@ var _hoisted_102 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_103 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_104 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     disabled: "",
     value: ""
@@ -108031,7 +108185,7 @@ var _hoisted_103 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_104 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_105 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "option1"
   }, "Option 1", -1
@@ -108039,7 +108193,7 @@ var _hoisted_104 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_105 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_106 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "option2"
   }, "Option 2", -1
@@ -108047,7 +108201,7 @@ var _hoisted_105 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_106 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_107 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "option3"
   }, "Option 3", -1
@@ -108055,16 +108209,16 @@ var _hoisted_106 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_107 = [_hoisted_103, _hoisted_104, _hoisted_105, _hoisted_106];
-var _hoisted_108 = {
+var _hoisted_108 = [_hoisted_104, _hoisted_105, _hoisted_106, _hoisted_107];
+var _hoisted_109 = {
   "class": "row"
 };
-var _hoisted_109 = {
+var _hoisted_110 = {
   "class": "custom-control custom-checkbox"
 };
-var _hoisted_110 = ["checked"];
+var _hoisted_111 = ["checked"];
 
-var _hoisted_111 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_112 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "class": "custom-control-label",
     "for": "femaleCheckBox"
@@ -108073,12 +108227,12 @@ var _hoisted_111 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_112 = {
+var _hoisted_113 = {
   "class": "custom-control custom-checkbox"
 };
-var _hoisted_113 = ["checked"];
+var _hoisted_114 = ["checked"];
 
-var _hoisted_114 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_115 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "class": "custom-control-label",
     "for": "bookingTypeCheckBox"
@@ -108087,14 +108241,14 @@ var _hoisted_114 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_115 = {
+var _hoisted_116 = {
   "class": "col-md-4 align-self-center"
 };
-var _hoisted_116 = {
+var _hoisted_117 = {
   "class": "custom-control custom-checkbox"
 };
 
-var _hoisted_117 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_118 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "class": "custom-control-label",
     "for": "bookingTypeCheckBox1"
@@ -108103,56 +108257,56 @@ var _hoisted_117 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_118 = {
+var _hoisted_119 = {
   "class": "row"
 };
-var _hoisted_119 = {
+var _hoisted_120 = {
   "class": "col-md-4 pl-0"
 };
-var _hoisted_120 = {
+var _hoisted_121 = {
   "class": "form-group mb-0"
 };
 
-var _hoisted_121 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_122 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Seat No.", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_122 = {
+var _hoisted_123 = {
   "class": "col-md-2 pl-0"
 };
-var _hoisted_123 = {
+var _hoisted_124 = {
   "class": "form-group mb-0"
 };
 
-var _hoisted_124 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_125 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Seats", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_125 = {
+var _hoisted_126 = {
   "class": "col-md-2 pl-0"
 };
-var _hoisted_126 = {
+var _hoisted_127 = {
   "class": "form-group mb-0"
 };
 
-var _hoisted_127 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_128 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Total Fare", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_128 = {
+var _hoisted_129 = {
   "class": "col-md-2 pl-0"
 };
-var _hoisted_129 = {
+var _hoisted_130 = {
   "class": "form-group mb-0"
 };
 
-var _hoisted_130 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_131 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Discount "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "ml-2 text-muted"
   })], -1
@@ -108160,40 +108314,40 @@ var _hoisted_130 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_131 = ["readonly"];
-var _hoisted_132 = {
+var _hoisted_132 = ["readonly"];
+var _hoisted_133 = {
   "class": "col-md-2 pl-0"
 };
-var _hoisted_133 = {
+var _hoisted_134 = {
   "class": "form-group mb-0"
 };
 
-var _hoisted_134 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_135 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, "Receivable ", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_135 = {
+var _hoisted_136 = {
   "class": "my-2"
 };
-var _hoisted_136 = {
+var _hoisted_137 = {
   "class": "form-group text-center mt-2 mb-2"
 };
-var _hoisted_137 = ["disabled"];
-var _hoisted_138 = {
+var _hoisted_138 = ["disabled"];
+var _hoisted_139 = {
   key: 0,
   "class": "spinner-border spinner-border-sm mr-1",
   role: "status",
   "aria-hidden": "true"
 };
-var _hoisted_139 = ["disabled"];
-var _hoisted_140 = {
+var _hoisted_140 = ["disabled"];
+var _hoisted_141 = {
   "class": "text-center mb-2"
 };
-var _hoisted_141 = ["disabled"];
+var _hoisted_142 = ["disabled"];
 
-var _hoisted_142 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_143 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "fas fa-ticket-alt mr-1"
   }, null, -1
@@ -108201,21 +108355,21 @@ var _hoisted_142 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_143 = {
+var _hoisted_144 = {
   key: 3,
   href: "#",
   "class": "btn btn-outline-success btn-sm mr-2",
   "data-target": "#message_modal",
   "data-toggle": "modal"
 };
-var _hoisted_144 = ["disabled"];
 var _hoisted_145 = ["disabled"];
-var _hoisted_146 = {
+var _hoisted_146 = ["disabled"];
+var _hoisted_147 = {
   key: 0,
   "class": "border rounded mt-3 overflow-hidden"
 };
 
-var _hoisted_147 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_148 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": "bg-light px-3 py-2 font-weight-bold"
   }, "Passengers by Departure City", -1
@@ -108223,14 +108377,14 @@ var _hoisted_147 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_148 = {
+var _hoisted_149 = {
   "class": "table-responsive"
 };
-var _hoisted_149 = {
+var _hoisted_150 = {
   "class": "table table-sm table-bordered mb-0"
 };
 
-var _hoisted_150 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_151 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("thead", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tr", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("th", {
     scope: "col"
   }, "Departure City"), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("th", {
@@ -108241,14 +108395,14 @@ var _hoisted_150 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_151 = {
+var _hoisted_152 = {
   "class": "text-center"
 };
-var _hoisted_152 = {
+var _hoisted_153 = {
   key: 0
 };
 
-var _hoisted_153 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_154 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", {
     colspan: "2",
     "class": "text-center text-muted"
@@ -108257,12 +108411,12 @@ var _hoisted_153 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_154 = [_hoisted_153];
-var _hoisted_155 = {
+var _hoisted_155 = [_hoisted_154];
+var _hoisted_156 = {
   "class": "d-flex align-items-start"
 };
 
-var _hoisted_156 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_157 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "fas fa-exclamation-triangle mr-3 mt-1",
     "aria-hidden": "true"
@@ -108271,23 +108425,23 @@ var _hoisted_156 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_157 = {
+var _hoisted_158 = {
   "class": "flex-grow-1"
 };
-var _hoisted_158 = {
+var _hoisted_159 = {
   "class": "alert-heading mb-1"
 };
-var _hoisted_159 = {
+var _hoisted_160 = {
   "class": "mb-3"
 };
-var _hoisted_160 = {
+var _hoisted_161 = {
   "class": "row"
 };
-var _hoisted_161 = {
+var _hoisted_162 = {
   "class": "col-sm-6 mb-2"
 };
 
-var _hoisted_162 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_163 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", {
     "class": "d-block"
   }, "First dropped by", -1
@@ -108295,11 +108449,11 @@ var _hoisted_162 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_163 = {
+var _hoisted_164 = {
   "class": "col-sm-6 mb-2"
 };
 
-var _hoisted_164 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_165 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", {
     "class": "d-block"
   }, "First dropped on", -1
@@ -108307,12 +108461,12 @@ var _hoisted_164 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_165 = {
+var _hoisted_166 = {
   key: 0,
   "class": "drop-reason mt-1"
 };
 
-var _hoisted_166 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_167 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", {
     "class": "d-block"
   }, "Current drop reason", -1
@@ -108320,28 +108474,28 @@ var _hoisted_166 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_167 = {
+var _hoisted_168 = {
   key: 1,
   "class": "drop-reason mt-3"
 };
 
-var _hoisted_168 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_169 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Drop / reactivation activity", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_169 = {
+var _hoisted_170 = {
   "class": "list-unstyled mb-0 mt-2"
 };
-var _hoisted_170 = {
+var _hoisted_171 = {
   "class": "d-flex justify-content-between flex-wrap"
 };
-var _hoisted_171 = {
+var _hoisted_172 = {
   key: 0
 };
 
-var _hoisted_172 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_173 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", {
     "class": "d-block mt-2"
   }, "Older reactivations may not have a recorded staff name.", -1
@@ -108349,26 +108503,26 @@ var _hoisted_172 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_173 = {
+var _hoisted_174 = {
   "class": "col-md-4 overflow-auto",
   id: "seatMapDiv"
 };
-var _hoisted_174 = {
+var _hoisted_175 = {
   key: 0
 };
-var _hoisted_175 = ["onClick", "title"];
+var _hoisted_176 = ["onClick", "title"];
 
-var _hoisted_176 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_177 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_177 = {
+var _hoisted_178 = {
   key: 0
 };
 
-var _hoisted_178 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_179 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons fas fa-check-double"
   }, null, -1
@@ -108376,12 +108530,12 @@ var _hoisted_178 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_179 = [_hoisted_178];
-var _hoisted_180 = {
+var _hoisted_180 = [_hoisted_179];
+var _hoisted_181 = {
   key: 1
 };
 
-var _hoisted_181 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_182 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons fas fa-check"
   }, null, -1
@@ -108389,12 +108543,12 @@ var _hoisted_181 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_182 = [_hoisted_181];
-var _hoisted_183 = {
+var _hoisted_183 = [_hoisted_182];
+var _hoisted_184 = {
   key: 2
 };
 
-var _hoisted_184 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_185 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons far fa-hand-paper text-light"
   }, null, -1
@@ -108402,12 +108556,12 @@ var _hoisted_184 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_185 = [_hoisted_184];
-var _hoisted_186 = {
+var _hoisted_186 = [_hoisted_185];
+var _hoisted_187 = {
   key: 3
 };
 
-var _hoisted_187 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_188 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "fas fa-minus-circle text-light"
   }, null, -1
@@ -108415,16 +108569,16 @@ var _hoisted_187 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_188 = [_hoisted_187];
-var _hoisted_189 = ["title"];
+var _hoisted_189 = [_hoisted_188];
+var _hoisted_190 = ["title"];
 
-var _hoisted_190 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_191 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_191 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_192 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons fa fa-times text-danger"
   })], -1
@@ -108432,14 +108586,14 @@ var _hoisted_191 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_192 = {
+var _hoisted_193 = {
   key: 1
 };
-var _hoisted_193 = {
+var _hoisted_194 = {
   "class": "seat-map"
 };
 
-var _hoisted_194 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_195 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": "d-flex"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
@@ -108451,7 +108605,7 @@ var _hoisted_194 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_195 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_196 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": "aisle"
   }, null, -1
@@ -108459,7 +108613,7 @@ var _hoisted_195 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_196 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_197 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": "d-flex"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
@@ -108471,31 +108625,31 @@ var _hoisted_196 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_197 = {
+var _hoisted_198 = {
   "class": "col-md-2 px-2",
   style: {
     "overflow-x": "hidden",
     "overflow-y": "auto"
   }
 };
-var _hoisted_198 = {
+var _hoisted_199 = {
   "class": ""
 };
-var _hoisted_199 = {
+var _hoisted_200 = {
   "class": "col-md-12 mb-2 px-0 d-flex flex-wrap"
 };
-var _hoisted_200 = {
+var _hoisted_201 = {
   "class": "border-bottom w-100"
 };
 
-var _hoisted_201 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<div class=\"my-1\" data-v-03b302d9><div class=\"bg-danger text-dark circles mr-1 border shadow\" data-v-03b302d9><i class=\"fas fa-minus-circle\" data-v-03b302d9></i></div><span class=\"text-wrap\" data-v-03b302d9>Not For Sale</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"selected circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Selected</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-male-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Male Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-female-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Female Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-male-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Male Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-female-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Female Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-male-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online M Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-female-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online F Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-male-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online M Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-female-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online F Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"partial-seat circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Partial Seat</span></div>", 11);
+var _hoisted_202 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<div class=\"my-1\" data-v-03b302d9><div class=\"bg-danger text-dark circles mr-1 border shadow\" data-v-03b302d9><i class=\"fas fa-minus-circle\" data-v-03b302d9></i></div><span class=\"text-wrap\" data-v-03b302d9>Not For Sale</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"selected circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Selected</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-male-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Male Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-female-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Female Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-male-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Male Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-female-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Female Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-male-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online M Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-female-reserved circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online F Reserved</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-male-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online M Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"for-online-female-booked circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Online F Confirmed</span></div><div class=\"my-1\" data-v-03b302d9><div class=\"partial-seat circles mr-1 border shadow\" data-v-03b302d9></div><span class=\"text-wrap\" data-v-03b302d9>Partial Seat</span></div>", 11);
 
-var _hoisted_212 = {
+var _hoisted_213 = {
   key: 0,
   "class": "my-1"
 };
 
-var _hoisted_213 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_214 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": "quota-reuse-seat circles mr-1 border shadow"
   }, null, -1
@@ -108503,7 +108657,7 @@ var _hoisted_213 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_214 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_215 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "text-wrap",
     title: "This seat is already used on a non-overlapping part of the route. It is available for your selected journey; prefer this seat first."
@@ -108512,151 +108666,151 @@ var _hoisted_214 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_215 = [_hoisted_213, _hoisted_214];
-var _hoisted_216 = {
+var _hoisted_216 = [_hoisted_214, _hoisted_215];
+var _hoisted_217 = {
   "class": "text-wrap"
 };
-var _hoisted_217 = {
+var _hoisted_218 = {
   key: 0,
   "class": "my-2 w-100",
   role: "status"
 };
-var _hoisted_218 = {
+var _hoisted_219 = {
   key: 1,
   "class": "my-1 border-top w-100"
 };
 
-var _hoisted_219 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_220 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_220 = {
+var _hoisted_221 = {
   "class": "text-dark",
   style: {
     "font-weight": "700 !important"
   }
 };
 
-var _hoisted_221 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_222 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_222 = {
+var _hoisted_223 = {
   "class": "text-dark",
   style: {
     "font-weight": "700 !important"
   }
 };
 
-var _hoisted_223 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_224 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_224 = {
+var _hoisted_225 = {
   "class": "text-dark",
   style: {
     "font-weight": "700 !important"
   }
 };
 
-var _hoisted_225 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_226 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_226 = {
+var _hoisted_227 = {
   "class": "text-dark",
   style: {
     "font-weight": "700 !important"
   }
 };
 
-var _hoisted_227 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_228 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_228 = ["disabled"];
+var _hoisted_229 = ["disabled"];
 
-var _hoisted_229 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_230 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_230 = ["disabled"];
+var _hoisted_231 = ["disabled"];
 
-var _hoisted_231 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_232 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_232 = {
+var _hoisted_233 = {
   "class": "text-dark",
   style: {
     "font-weight": "700 !important"
   }
 };
 
-var _hoisted_233 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_234 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_234 = {
+var _hoisted_235 = {
   "class": "text-dark",
   style: {
     "font-weight": "700 !important"
   }
 };
 
-var _hoisted_235 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_236 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_236 = {
+var _hoisted_237 = {
   "class": "text-dark",
   style: {
     "font-weight": "700 !important"
   }
 };
 
-var _hoisted_237 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_238 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_238 = {
+var _hoisted_239 = {
   "class": "modal fade",
   id: "elt_detail_modal",
   tabindex: "-1",
   "aria-labelledby": "eltDetailModalLabel",
   "aria-hidden": "true"
 };
-var _hoisted_239 = {
+var _hoisted_240 = {
   "class": "modal-dialog modal-xl modal-dialog-centered"
 };
-var _hoisted_240 = {
+var _hoisted_241 = {
   "class": "modal-content"
 };
-var _hoisted_241 = {
+var _hoisted_242 = {
   "class": "modal-header"
 };
 
-var _hoisted_242 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_243 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "exampleModalLabel"
@@ -108665,7 +108819,7 @@ var _hoisted_242 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_243 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_244 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -108673,50 +108827,50 @@ var _hoisted_243 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_244 = [_hoisted_243];
-var _hoisted_245 = {
+var _hoisted_245 = [_hoisted_244];
+var _hoisted_246 = {
   "class": "modal-body m-1 p-1"
 };
-var _hoisted_246 = {
+var _hoisted_247 = {
   "class": "card-body my-0 py-0"
 };
-var _hoisted_247 = {
+var _hoisted_248 = {
   "class": "row"
 };
-var _hoisted_248 = {
+var _hoisted_249 = {
   "class": "col-12"
 };
-var _hoisted_249 = {
+var _hoisted_250 = {
   "class": "table table-striped table-hover"
 };
 
-var _hoisted_250 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_251 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("thead", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tr", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("th", null, "Sr No."), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("th", null, "Customer Name"), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("th", null, "Seat No"), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("th", null, "ELT Weight"), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("th", null, "ELT Price")])], -1
   /* HOISTED */
   );
 });
 
-var _hoisted_251 = {
+var _hoisted_252 = {
   "class": "modal-footer bg-whitesmoke br"
 };
-var _hoisted_252 = {
+var _hoisted_253 = {
   "class": "modal fade",
   id: "message_modal",
   tabindex: "-1",
   "aria-labelledby": "eltDetailModalLabel",
   "aria-hidden": "true"
 };
-var _hoisted_253 = {
+var _hoisted_254 = {
   "class": "modal-dialog modal-lg modal-dialog-centered"
 };
-var _hoisted_254 = {
+var _hoisted_255 = {
   "class": "modal-content"
 };
-var _hoisted_255 = {
+var _hoisted_256 = {
   "class": "modal-header"
 };
 
-var _hoisted_256 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_257 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "exampleModalLabel"
@@ -108725,7 +108879,7 @@ var _hoisted_256 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_257 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_258 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -108733,21 +108887,21 @@ var _hoisted_257 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_258 = [_hoisted_257];
-var _hoisted_259 = {
+var _hoisted_259 = [_hoisted_258];
+var _hoisted_260 = {
   "class": "modal-body m-1 p-1"
 };
-var _hoisted_260 = {
+var _hoisted_261 = {
   "class": "card-body my-0 py-0"
 };
-var _hoisted_261 = {
+var _hoisted_262 = {
   "class": "row mb-3"
 };
-var _hoisted_262 = {
+var _hoisted_263 = {
   "class": "col-md-12"
 };
 
-var _hoisted_263 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_264 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "message_title",
     "class": "form-label"
@@ -108758,11 +108912,11 @@ var _hoisted_263 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_264 = {
+var _hoisted_265 = {
   "class": "col-md-12"
 };
 
-var _hoisted_265 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_266 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "message_body",
     "class": "form-label"
@@ -108773,27 +108927,27 @@ var _hoisted_265 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_266 = {
+var _hoisted_267 = {
   "class": "modal-footer bg-whitesmoke br"
 };
-var _hoisted_267 = {
+var _hoisted_268 = {
   "class": "modal fade",
   id: "overIssue_detail_modal",
   tabindex: "-1",
   "aria-labelledby": "overIssueDetailModalLabel",
   "aria-hidden": "true"
 };
-var _hoisted_268 = {
+var _hoisted_269 = {
   "class": "modal-dialog modal-xl modal-dialog-centered"
 };
-var _hoisted_269 = {
+var _hoisted_270 = {
   "class": "modal-content"
 };
-var _hoisted_270 = {
+var _hoisted_271 = {
   "class": "modal-header"
 };
 
-var _hoisted_271 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_272 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "overIssueDetailModalLabel"
@@ -108802,7 +108956,7 @@ var _hoisted_271 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_272 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_273 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -108810,33 +108964,33 @@ var _hoisted_272 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_273 = [_hoisted_272];
-var _hoisted_274 = {
+var _hoisted_274 = [_hoisted_273];
+var _hoisted_275 = {
   "class": "modal-body m-1 p-1"
 };
-var _hoisted_275 = {
+var _hoisted_276 = {
   "class": "card-body"
 };
-var _hoisted_276 = {
+var _hoisted_277 = {
   "class": "row"
 };
-var _hoisted_277 = {
+var _hoisted_278 = {
   "class": "col-12"
 };
-var _hoisted_278 = {
+var _hoisted_279 = {
   "class": "card"
 };
-var _hoisted_279 = {
+var _hoisted_280 = {
   "class": "card-body p-3"
 };
-var _hoisted_280 = {
+var _hoisted_281 = {
   "class": "row ml-2 border-bottom"
 };
-var _hoisted_281 = {
+var _hoisted_282 = {
   "class": "col-md-4 d-flex justify-content-start"
 };
 
-var _hoisted_282 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_283 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Seat :", -1
@@ -108844,14 +108998,14 @@ var _hoisted_282 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_283 = {
+var _hoisted_284 = {
   "class": "mb-0 text-muted"
 };
-var _hoisted_284 = {
+var _hoisted_285 = {
   "class": "col-md-4 d-flex justify-content-start"
 };
 
-var _hoisted_285 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_286 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "OverIssue Time :", -1
@@ -108859,14 +109013,14 @@ var _hoisted_285 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_286 = {
+var _hoisted_287 = {
   "class": "mb-0 text-danger"
 };
-var _hoisted_287 = {
+var _hoisted_288 = {
   "class": "col-md-4 d-flex justify-content-end"
 };
 
-var _hoisted_288 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_289 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Type:", -1
@@ -108874,20 +109028,20 @@ var _hoisted_288 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_289 = {
+var _hoisted_290 = {
   "class": "mb-0 text-muted text-capitalize"
 };
-var _hoisted_290 = {
+var _hoisted_291 = {
   "class": "row my-3 pl-3"
 };
-var _hoisted_291 = {
+var _hoisted_292 = {
   "class": "col-md-4"
 };
-var _hoisted_292 = {
+var _hoisted_293 = {
   "class": "d-flex"
 };
 
-var _hoisted_293 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_294 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Date :", -1
@@ -108895,14 +109049,14 @@ var _hoisted_293 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_294 = {
+var _hoisted_295 = {
   "class": "mb-0"
 };
-var _hoisted_295 = {
+var _hoisted_296 = {
   "class": "d-flex"
 };
 
-var _hoisted_296 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_297 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, " Bus Class :", -1
@@ -108910,14 +109064,14 @@ var _hoisted_296 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_297 = {
+var _hoisted_298 = {
   "class": "mb-0"
 };
-var _hoisted_298 = {
+var _hoisted_299 = {
   "class": "d-flex"
 };
 
-var _hoisted_299 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_300 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Schedule : ", -1
@@ -108925,17 +109079,17 @@ var _hoisted_299 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_300 = {
+var _hoisted_301 = {
   "class": "mb-0"
 };
-var _hoisted_301 = {
+var _hoisted_302 = {
   "class": "col-md-4"
 };
-var _hoisted_302 = {
+var _hoisted_303 = {
   "class": "d-flex"
 };
 
-var _hoisted_303 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_304 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Customer Name : ", -1
@@ -108943,14 +109097,14 @@ var _hoisted_303 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_304 = {
+var _hoisted_305 = {
   "class": "mb-0"
 };
-var _hoisted_305 = {
+var _hoisted_306 = {
   "class": "d-flex"
 };
 
-var _hoisted_306 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_307 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Customer Cnic :", -1
@@ -108958,14 +109112,14 @@ var _hoisted_306 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_307 = {
+var _hoisted_308 = {
   "class": "mb-0"
 };
-var _hoisted_308 = {
+var _hoisted_309 = {
   "class": "d-flex"
 };
 
-var _hoisted_309 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_310 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Customer Phone : ", -1
@@ -108973,17 +109127,17 @@ var _hoisted_309 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_310 = {
+var _hoisted_311 = {
   "class": "mb-0"
 };
-var _hoisted_311 = {
+var _hoisted_312 = {
   "class": "col-md-4"
 };
-var _hoisted_312 = {
+var _hoisted_313 = {
   "class": "d-flex"
 };
 
-var _hoisted_313 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_314 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Booking Date & Time : ", -1
@@ -108991,14 +109145,14 @@ var _hoisted_313 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_314 = {
+var _hoisted_315 = {
   "class": "mb-0"
 };
-var _hoisted_315 = {
+var _hoisted_316 = {
   "class": "d-flex"
 };
 
-var _hoisted_316 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_317 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, " Departure City :", -1
@@ -109006,14 +109160,14 @@ var _hoisted_316 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_317 = {
+var _hoisted_318 = {
   "class": "mb-0"
 };
-var _hoisted_318 = {
+var _hoisted_319 = {
   "class": "d-flex"
 };
 
-var _hoisted_319 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_320 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Destination City : ", -1
@@ -109021,17 +109175,9 @@ var _hoisted_319 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_320 = {
+var _hoisted_321 = {
   "class": "mb-0"
 };
-
-var _hoisted_321 = /*#__PURE__*/_withScopeId(function () {
-  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
-    "class": "col-md-4"
-  }, null, -1
-  /* HOISTED */
-  );
-});
 
 var _hoisted_322 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
@@ -109041,14 +109187,22 @@ var _hoisted_322 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_323 = {
+var _hoisted_323 = /*#__PURE__*/_withScopeId(function () {
+  return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
+    "class": "col-md-4"
+  }, null, -1
+  /* HOISTED */
+  );
+});
+
+var _hoisted_324 = {
   "class": "col-md-4"
 };
-var _hoisted_324 = {
+var _hoisted_325 = {
   "class": "d-flex"
 };
 
-var _hoisted_325 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_326 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Overissue By :", -1
@@ -109056,38 +109210,38 @@ var _hoisted_325 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_326 = {
+var _hoisted_327 = {
   "class": "mb-0"
 };
-var _hoisted_327 = {
+var _hoisted_328 = {
   "class": "row mt-3"
 };
-var _hoisted_328 = {
+var _hoisted_329 = {
   "class": "col-md-12 text-right"
 };
-var _hoisted_329 = ["onClick"];
-var _hoisted_330 = ["onClick", "disabled"];
-var _hoisted_331 = {
+var _hoisted_330 = ["onClick"];
+var _hoisted_331 = ["onClick", "disabled"];
+var _hoisted_332 = {
   "class": "modal-footer bg-whitesmoke br"
 };
-var _hoisted_332 = {
+var _hoisted_333 = {
   "class": "modal fade",
   id: "addELTModel",
   tabindex: "0",
   "aria-labelledby": "addELTModelLabel",
   "aria-hidden": "true"
 };
-var _hoisted_333 = {
+var _hoisted_334 = {
   "class": "modal-dialog modal-dialog-centered modal-lg"
 };
-var _hoisted_334 = {
+var _hoisted_335 = {
   "class": "modal-content"
 };
-var _hoisted_335 = {
+var _hoisted_336 = {
   "class": "modal-header"
 };
 
-var _hoisted_336 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_337 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "addELTModelLabel"
@@ -109096,7 +109250,7 @@ var _hoisted_336 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_337 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_338 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -109104,21 +109258,21 @@ var _hoisted_337 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_338 = [_hoisted_337];
-var _hoisted_339 = {
+var _hoisted_339 = [_hoisted_338];
+var _hoisted_340 = {
   "class": "modal-body"
 };
-var _hoisted_340 = {
+var _hoisted_341 = {
   "class": "row"
 };
-var _hoisted_341 = {
+var _hoisted_342 = {
   "class": "col-md-6"
 };
-var _hoisted_342 = {
+var _hoisted_343 = {
   "class": "form-group"
 };
 
-var _hoisted_343 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_344 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "weight"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Weight "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -109130,15 +109284,15 @@ var _hoisted_343 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_344 = ["disabled"];
-var _hoisted_345 = {
+var _hoisted_345 = ["disabled"];
+var _hoisted_346 = {
   "class": "col-md-6"
 };
-var _hoisted_346 = {
+var _hoisted_347 = {
   "class": "form-group"
 };
 
-var _hoisted_347 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_348 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Price"), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "text-danger ml-1"
   }, "*")], -1
@@ -109146,18 +109300,18 @@ var _hoisted_347 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_348 = ["disabled"];
-var _hoisted_349 = {
+var _hoisted_349 = ["disabled"];
+var _hoisted_350 = {
   "class": "row"
 };
-var _hoisted_350 = {
+var _hoisted_351 = {
   "class": "col-md-12"
 };
-var _hoisted_351 = {
+var _hoisted_352 = {
   "class": "form-group"
 };
 
-var _hoisted_352 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_353 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "description"
   }, "Description", -1
@@ -109165,28 +109319,28 @@ var _hoisted_352 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_353 = ["disabled"];
-var _hoisted_354 = {
+var _hoisted_354 = ["disabled"];
+var _hoisted_355 = {
   "class": "modal-footer"
 };
-var _hoisted_355 = {
+var _hoisted_356 = {
   "class": "modal fade",
   id: "overIssue_model",
   tabindex: "1",
   "aria-labelledby": "exampleModalLabel",
   "aria-hidden": "true"
 };
-var _hoisted_356 = {
+var _hoisted_357 = {
   "class": "modal-dialog modal-lg modal-dialog-centered"
 };
-var _hoisted_357 = {
+var _hoisted_358 = {
   "class": "modal-content"
 };
-var _hoisted_358 = {
+var _hoisted_359 = {
   "class": "modal-header"
 };
 
-var _hoisted_359 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_360 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "exampleModalLabel"
@@ -109195,7 +109349,7 @@ var _hoisted_359 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_360 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_361 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -109203,15 +109357,15 @@ var _hoisted_360 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_361 = [_hoisted_360];
-var _hoisted_362 = {
+var _hoisted_362 = [_hoisted_361];
+var _hoisted_363 = {
   "class": "modal-body"
 };
-var _hoisted_363 = {
+var _hoisted_364 = {
   "class": "form-group"
 };
 
-var _hoisted_364 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_365 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "over_issue_remarks"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Remarks "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -109221,27 +109375,27 @@ var _hoisted_364 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_365 = {
+var _hoisted_366 = {
   "class": "modal-footer"
 };
-var _hoisted_366 = {
+var _hoisted_367 = {
   "class": "modal fade",
   id: "reschedule_modal",
   tabindex: "2",
   "aria-labelledby": "reschedule_modalLabel",
   "aria-hidden": "true"
 };
-var _hoisted_367 = {
+var _hoisted_368 = {
   "class": "modal-dialog modal-xl modal-dialog-centered"
 };
-var _hoisted_368 = {
+var _hoisted_369 = {
   "class": "modal-content"
 };
-var _hoisted_369 = {
+var _hoisted_370 = {
   "class": "modal-header"
 };
 
-var _hoisted_370 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_371 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "reschedule_modalLabel"
@@ -109250,7 +109404,7 @@ var _hoisted_370 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_371 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_372 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -109258,18 +109412,18 @@ var _hoisted_371 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_372 = [_hoisted_371];
-var _hoisted_373 = {
+var _hoisted_373 = [_hoisted_372];
+var _hoisted_374 = {
   "class": "modal-body"
 };
-var _hoisted_374 = {
+var _hoisted_375 = {
   "class": "row"
 };
-var _hoisted_375 = {
+var _hoisted_376 = {
   "class": "col-md-2"
 };
 
-var _hoisted_376 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_377 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "departureCity",
     "class": "mb-0"
@@ -109280,7 +109434,7 @@ var _hoisted_376 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_377 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_378 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "0",
     selected: ""
@@ -109289,12 +109443,12 @@ var _hoisted_377 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_378 = ["value"];
-var _hoisted_379 = {
+var _hoisted_379 = ["value"];
+var _hoisted_380 = {
   "class": "col-md-2"
 };
 
-var _hoisted_380 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_381 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "destinationCity",
     "class": "mb-0"
@@ -109305,7 +109459,7 @@ var _hoisted_380 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_381 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_382 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "0",
     selected: ""
@@ -109314,12 +109468,12 @@ var _hoisted_381 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_382 = ["value"];
-var _hoisted_383 = {
+var _hoisted_383 = ["value"];
+var _hoisted_384 = {
   "class": "col-md-2 class"
 };
 
-var _hoisted_384 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_385 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "date",
     "class": "mb-0"
@@ -109330,12 +109484,12 @@ var _hoisted_384 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_385 = ["min"];
-var _hoisted_386 = {
+var _hoisted_386 = ["min"];
+var _hoisted_387 = {
   "class": "col-md-3 class"
 };
 
-var _hoisted_387 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_388 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "scheduleName",
     "class": "mb-0"
@@ -109346,7 +109500,7 @@ var _hoisted_387 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_388 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_389 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "0",
     selected: ""
@@ -109355,12 +109509,12 @@ var _hoisted_388 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_389 = ["value"];
-var _hoisted_390 = {
+var _hoisted_390 = ["value"];
+var _hoisted_391 = {
   "class": "col-md-3"
 };
 
-var _hoisted_391 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_392 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "rescheduleReason",
     "class": "mb-0"
@@ -109369,15 +109523,15 @@ var _hoisted_391 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_392 = {
+var _hoisted_393 = {
   key: 0,
   "class": "row mt-3 text-center"
 };
-var _hoisted_393 = {
+var _hoisted_394 = {
   "class": "col-md-3"
 };
 
-var _hoisted_394 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_395 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", {
     "class": "mb-2"
   }, "Old Booking", -1
@@ -109385,30 +109539,30 @@ var _hoisted_394 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_395 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_396 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_396 = {
+var _hoisted_397 = {
   "class": "mb-2"
 };
-var _hoisted_397 = {
+var _hoisted_398 = {
   "class": "h6"
 };
 
-var _hoisted_398 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_399 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_399 = {
+var _hoisted_400 = {
   "class": "mb-2"
 };
 
-var _hoisted_400 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_401 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "h6"
   }, " Booked Seat Numbers ", -1
@@ -109416,31 +109570,31 @@ var _hoisted_400 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_401 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_402 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_402 = {
+var _hoisted_403 = {
   "class": "col-md-6"
 };
-var _hoisted_403 = {
+var _hoisted_404 = {
   key: 0
 };
-var _hoisted_404 = ["onClick", "title"];
+var _hoisted_405 = ["onClick", "title"];
 
-var _hoisted_405 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_406 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_406 = {
+var _hoisted_407 = {
   key: 0
 };
 
-var _hoisted_407 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_408 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons fas fa-check-double"
   }, null, -1
@@ -109448,12 +109602,12 @@ var _hoisted_407 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_408 = [_hoisted_407];
-var _hoisted_409 = {
+var _hoisted_409 = [_hoisted_408];
+var _hoisted_410 = {
   key: 1
 };
 
-var _hoisted_410 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_411 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons fas fa-check"
   }, null, -1
@@ -109461,12 +109615,12 @@ var _hoisted_410 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_411 = [_hoisted_410];
-var _hoisted_412 = {
+var _hoisted_412 = [_hoisted_411];
+var _hoisted_413 = {
   key: 2
 };
 
-var _hoisted_413 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_414 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons far fa-hand-paper text-light"
   }, null, -1
@@ -109474,12 +109628,12 @@ var _hoisted_413 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_414 = [_hoisted_413];
-var _hoisted_415 = {
+var _hoisted_415 = [_hoisted_414];
+var _hoisted_416 = {
   key: 3
 };
 
-var _hoisted_416 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_417 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "fas fa-minus-circle text-light"
   }, null, -1
@@ -109487,16 +109641,16 @@ var _hoisted_416 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_417 = [_hoisted_416];
-var _hoisted_418 = ["title"];
+var _hoisted_418 = [_hoisted_417];
+var _hoisted_419 = ["title"];
 
-var _hoisted_419 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_420 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_420 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_421 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("i", {
     "class": "type-icons fa fa-times text-danger"
   })], -1
@@ -109504,14 +109658,14 @@ var _hoisted_420 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_421 = {
+var _hoisted_422 = {
   key: 1
 };
-var _hoisted_422 = {
+var _hoisted_423 = {
   "class": "col-md-3"
 };
 
-var _hoisted_423 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_424 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", {
     "class": "mb-3"
   }, "Current Booking", -1
@@ -109519,11 +109673,11 @@ var _hoisted_423 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_424 = {
+var _hoisted_425 = {
   "class": "mb-2"
 };
 
-var _hoisted_425 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_426 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "h6"
   }, " Selected Seats Numbers ", -1
@@ -109531,20 +109685,20 @@ var _hoisted_425 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_426 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_427 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_427 = {
+var _hoisted_428 = {
   "class": "mt-3"
 };
-var _hoisted_428 = {
+var _hoisted_429 = {
   "class": "form-group"
 };
 
-var _hoisted_429 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_430 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "h6"
   }, "Over Issue Reschedule : ", -1
@@ -109552,11 +109706,11 @@ var _hoisted_429 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_430 = {
+var _hoisted_431 = {
   "class": "colorinput"
 };
 
-var _hoisted_431 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_432 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "colorinput-color bg-primary"
   }, null, -1
@@ -109564,17 +109718,17 @@ var _hoisted_431 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_432 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_433 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_433 = {
+var _hoisted_434 = {
   "class": "form-group"
 };
 
-var _hoisted_434 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_435 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "h6"
   }, "Advance Booked :", -1
@@ -109582,11 +109736,11 @@ var _hoisted_434 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_435 = {
+var _hoisted_436 = {
   "class": "colorinput"
 };
 
-var _hoisted_436 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_437 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "colorinput-color bg-primary"
   }, null, -1
@@ -109594,17 +109748,17 @@ var _hoisted_436 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_437 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_438 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("br", null, null, -1
   /* HOISTED */
   );
 });
 
-var _hoisted_438 = {
+var _hoisted_439 = {
   "class": "reschedule-fare-summary"
 };
 
-var _hoisted_439 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_440 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": "fare-summary-heading"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "Fare Summary"), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, "Calculated automatically")], -1
@@ -109612,32 +109766,32 @@ var _hoisted_439 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_440 = {
+var _hoisted_441 = {
   "class": "fare-summary-row"
 };
 
-var _hoisted_441 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_442 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "Original Paid Fare", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_442 = {
+var _hoisted_443 = {
   "class": "fare-summary-row"
 };
 
-var _hoisted_443 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_444 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "New Seat Fare", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_444 = {
+var _hoisted_445 = {
   key: 0,
   "class": "form-group text-left px-3 pt-3 mb-2"
 };
 
-var _hoisted_445 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_446 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "rescheduleRefundAmount",
     "class": "font-weight-bold mb-1"
@@ -109646,73 +109800,73 @@ var _hoisted_445 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_446 = ["max", "placeholder"];
-var _hoisted_447 = {
+var _hoisted_447 = ["max", "placeholder"];
+var _hoisted_448 = {
   "class": "form-text text-muted"
 };
-var _hoisted_448 = {
+var _hoisted_449 = {
   key: 1,
   "class": "reschedule-refund-notice"
 };
 
-var _hoisted_449 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_450 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "No refund available", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_450 = {
+var _hoisted_451 = {
   key: 0
 };
-var _hoisted_451 = {
+var _hoisted_452 = {
   key: 1
 };
-var _hoisted_452 = {
+var _hoisted_453 = {
   "class": "fare-summary-row fare-adjustment-row"
 };
 
-var _hoisted_453 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_454 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "Ticket Discount", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_454 = {
+var _hoisted_455 = {
   "class": "fare-summary-total"
 };
 
-var _hoisted_455 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_456 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "New Ticket Total", -1
   /* HOISTED */
   );
 });
 
-var _hoisted_456 = {
+var _hoisted_457 = {
   key: 1,
   "class": "fare-summary-empty"
 };
-var _hoisted_457 = {
+var _hoisted_458 = {
   "class": "modal-footer"
 };
-var _hoisted_458 = ["disabled"];
-var _hoisted_459 = {
+var _hoisted_459 = ["disabled"];
+var _hoisted_460 = {
   "class": "modal fade",
   id: "dropSchedule",
   tabindex: "3",
   "aria-labelledby": "dropScheduleLabel",
   "aria-hidden": "true"
 };
-var _hoisted_460 = {
+var _hoisted_461 = {
   "class": "modal-dialog modal-lg modal-dialog-centered"
 };
-var _hoisted_461 = {
+var _hoisted_462 = {
   "class": "modal-content"
 };
-var _hoisted_462 = {
+var _hoisted_463 = {
   "class": "modal-header"
 };
 
-var _hoisted_463 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_464 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "dropScheduleLabel"
@@ -109721,7 +109875,7 @@ var _hoisted_463 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_464 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_465 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -109729,15 +109883,15 @@ var _hoisted_464 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_465 = [_hoisted_464];
-var _hoisted_466 = {
+var _hoisted_466 = [_hoisted_465];
+var _hoisted_467 = {
   "class": "modal-body"
 };
-var _hoisted_467 = {
+var _hoisted_468 = {
   "class": "form-group"
 };
 
-var _hoisted_468 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_469 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "dropSheduleRemarks"
   }, "Remarks", -1
@@ -109745,28 +109899,28 @@ var _hoisted_468 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_469 = {
+var _hoisted_470 = {
   "class": "modal-footer"
 };
-var _hoisted_470 = ["disabled"];
-var _hoisted_471 = {
+var _hoisted_471 = ["disabled"];
+var _hoisted_472 = {
   "class": "modal fade",
   id: "cancelModel",
   tabindex: "3",
   "aria-labelledby": "cancelModelLabel",
   "aria-hidden": "true"
 };
-var _hoisted_472 = {
+var _hoisted_473 = {
   "class": "modal-dialog modal-lg modal-dialog-centered"
 };
-var _hoisted_473 = {
+var _hoisted_474 = {
   "class": "modal-content"
 };
-var _hoisted_474 = {
+var _hoisted_475 = {
   "class": "modal-header"
 };
 
-var _hoisted_475 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_476 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "cancelModelLabel"
@@ -109775,7 +109929,7 @@ var _hoisted_475 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_476 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_477 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -109783,16 +109937,16 @@ var _hoisted_476 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_477 = [_hoisted_476];
-var _hoisted_478 = {
+var _hoisted_478 = [_hoisted_477];
+var _hoisted_479 = {
   key: 0,
   "class": "modal-body"
 };
-var _hoisted_479 = {
+var _hoisted_480 = {
   "class": "form-group"
 };
 
-var _hoisted_480 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_481 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "cancel_percentage"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Company Keep Percentage "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -109802,14 +109956,14 @@ var _hoisted_480 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_481 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<option value=\"first\" data-v-03b302d9>Select Cancellation Percentage</option><option value=\"0\" data-v-03b302d9>0%</option><option value=\"1\" data-v-03b302d9>1%</option><option value=\"2\" data-v-03b302d9>2%</option><option value=\"3\" data-v-03b302d9>3%</option><option value=\"4\" data-v-03b302d9>4%</option><option value=\"5\" data-v-03b302d9>5%</option><option value=\"6\" data-v-03b302d9>6%</option><option value=\"7\" data-v-03b302d9>7%</option><option value=\"8\" data-v-03b302d9>8%</option><option value=\"9\" data-v-03b302d9>9%</option><option value=\"10\" data-v-03b302d9>10%</option><option value=\"11\" data-v-03b302d9>11%</option><option value=\"12\" data-v-03b302d9>12%</option><option value=\"13\" data-v-03b302d9>13%</option><option value=\"14\" data-v-03b302d9>14%</option><option value=\"15\" data-v-03b302d9>15%</option><option value=\"16\" data-v-03b302d9>16%</option><option value=\"17\" data-v-03b302d9>17%</option><option value=\"18\" data-v-03b302d9>18%</option><option value=\"19\" data-v-03b302d9>19%</option><option value=\"20\" data-v-03b302d9>20%</option><option value=\"21\" data-v-03b302d9>21%</option><option value=\"22\" data-v-03b302d9>22%</option><option value=\"23\" data-v-03b302d9>23%</option><option value=\"24\" data-v-03b302d9>24%</option><option value=\"25\" data-v-03b302d9>25%</option><option value=\"26\" data-v-03b302d9>26%</option><option value=\"27\" data-v-03b302d9>27%</option><option value=\"28\" data-v-03b302d9>28%</option><option value=\"29\" data-v-03b302d9>29%</option><option value=\"30\" data-v-03b302d9>30%</option><option value=\"31\" data-v-03b302d9>31%</option><option value=\"32\" data-v-03b302d9>32%</option><option value=\"33\" data-v-03b302d9>33%</option><option value=\"34\" data-v-03b302d9>34%</option><option value=\"35\" data-v-03b302d9>35%</option><option value=\"36\" data-v-03b302d9>36%</option><option value=\"37\" data-v-03b302d9>37%</option><option value=\"38\" data-v-03b302d9>38%</option><option value=\"39\" data-v-03b302d9>39%</option><option value=\"40\" data-v-03b302d9>40%</option><option value=\"41\" data-v-03b302d9>41%</option><option value=\"42\" data-v-03b302d9>42%</option><option value=\"43\" data-v-03b302d9>43%</option><option value=\"44\" data-v-03b302d9>44%</option><option value=\"45\" data-v-03b302d9>45%</option><option value=\"46\" data-v-03b302d9>46%</option><option value=\"47\" data-v-03b302d9>47%</option><option value=\"48\" data-v-03b302d9>48%</option><option value=\"49\" data-v-03b302d9>49%</option><option value=\"50\" data-v-03b302d9>50%</option><option value=\"51\" data-v-03b302d9>51%</option><option value=\"52\" data-v-03b302d9>52%</option><option value=\"53\" data-v-03b302d9>53%</option><option value=\"54\" data-v-03b302d9>54%</option><option value=\"55\" data-v-03b302d9>55%</option><option value=\"56\" data-v-03b302d9>56%</option><option value=\"57\" data-v-03b302d9>57%</option><option value=\"58\" data-v-03b302d9>58%</option><option value=\"59\" data-v-03b302d9>59%</option><option value=\"60\" data-v-03b302d9>60%</option><option value=\"61\" data-v-03b302d9>61%</option><option value=\"62\" data-v-03b302d9>62%</option><option value=\"63\" data-v-03b302d9>63%</option><option value=\"64\" data-v-03b302d9>64%</option><option value=\"65\" data-v-03b302d9>65%</option><option value=\"66\" data-v-03b302d9>66%</option><option value=\"67\" data-v-03b302d9>67%</option><option value=\"68\" data-v-03b302d9>68%</option><option value=\"69\" data-v-03b302d9>69%</option><option value=\"70\" data-v-03b302d9>70%</option><option value=\"71\" data-v-03b302d9>71%</option><option value=\"72\" data-v-03b302d9>72%</option><option value=\"73\" data-v-03b302d9>73%</option><option value=\"74\" data-v-03b302d9>74%</option><option value=\"75\" data-v-03b302d9>75%</option><option value=\"76\" data-v-03b302d9>76%</option><option value=\"77\" data-v-03b302d9>77%</option><option value=\"78\" data-v-03b302d9>78%</option><option value=\"79\" data-v-03b302d9>79%</option><option value=\"80\" data-v-03b302d9>80%</option><option value=\"81\" data-v-03b302d9>81%</option><option value=\"82\" data-v-03b302d9>82%</option><option value=\"83\" data-v-03b302d9>83%</option><option value=\"84\" data-v-03b302d9>84%</option><option value=\"85\" data-v-03b302d9>85%</option><option value=\"86\" data-v-03b302d9>86%</option><option value=\"87\" data-v-03b302d9>87%</option><option value=\"88\" data-v-03b302d9>88%</option><option value=\"89\" data-v-03b302d9>89%</option><option value=\"90\" data-v-03b302d9>90%</option><option value=\"91\" data-v-03b302d9>91%</option><option value=\"92\" data-v-03b302d9>92%</option><option value=\"93\" data-v-03b302d9>93%</option><option value=\"94\" data-v-03b302d9>94%</option><option value=\"95\" data-v-03b302d9>95%</option><option value=\"96\" data-v-03b302d9>96%</option><option value=\"97\" data-v-03b302d9>97%</option><option value=\"98\" data-v-03b302d9>98%</option><option value=\"99\" data-v-03b302d9>99%</option><option value=\"100\" data-v-03b302d9>100%</option>", 102);
+var _hoisted_482 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<option value=\"first\" data-v-03b302d9>Select Cancellation Percentage</option><option value=\"0\" data-v-03b302d9>0%</option><option value=\"1\" data-v-03b302d9>1%</option><option value=\"2\" data-v-03b302d9>2%</option><option value=\"3\" data-v-03b302d9>3%</option><option value=\"4\" data-v-03b302d9>4%</option><option value=\"5\" data-v-03b302d9>5%</option><option value=\"6\" data-v-03b302d9>6%</option><option value=\"7\" data-v-03b302d9>7%</option><option value=\"8\" data-v-03b302d9>8%</option><option value=\"9\" data-v-03b302d9>9%</option><option value=\"10\" data-v-03b302d9>10%</option><option value=\"11\" data-v-03b302d9>11%</option><option value=\"12\" data-v-03b302d9>12%</option><option value=\"13\" data-v-03b302d9>13%</option><option value=\"14\" data-v-03b302d9>14%</option><option value=\"15\" data-v-03b302d9>15%</option><option value=\"16\" data-v-03b302d9>16%</option><option value=\"17\" data-v-03b302d9>17%</option><option value=\"18\" data-v-03b302d9>18%</option><option value=\"19\" data-v-03b302d9>19%</option><option value=\"20\" data-v-03b302d9>20%</option><option value=\"21\" data-v-03b302d9>21%</option><option value=\"22\" data-v-03b302d9>22%</option><option value=\"23\" data-v-03b302d9>23%</option><option value=\"24\" data-v-03b302d9>24%</option><option value=\"25\" data-v-03b302d9>25%</option><option value=\"26\" data-v-03b302d9>26%</option><option value=\"27\" data-v-03b302d9>27%</option><option value=\"28\" data-v-03b302d9>28%</option><option value=\"29\" data-v-03b302d9>29%</option><option value=\"30\" data-v-03b302d9>30%</option><option value=\"31\" data-v-03b302d9>31%</option><option value=\"32\" data-v-03b302d9>32%</option><option value=\"33\" data-v-03b302d9>33%</option><option value=\"34\" data-v-03b302d9>34%</option><option value=\"35\" data-v-03b302d9>35%</option><option value=\"36\" data-v-03b302d9>36%</option><option value=\"37\" data-v-03b302d9>37%</option><option value=\"38\" data-v-03b302d9>38%</option><option value=\"39\" data-v-03b302d9>39%</option><option value=\"40\" data-v-03b302d9>40%</option><option value=\"41\" data-v-03b302d9>41%</option><option value=\"42\" data-v-03b302d9>42%</option><option value=\"43\" data-v-03b302d9>43%</option><option value=\"44\" data-v-03b302d9>44%</option><option value=\"45\" data-v-03b302d9>45%</option><option value=\"46\" data-v-03b302d9>46%</option><option value=\"47\" data-v-03b302d9>47%</option><option value=\"48\" data-v-03b302d9>48%</option><option value=\"49\" data-v-03b302d9>49%</option><option value=\"50\" data-v-03b302d9>50%</option><option value=\"51\" data-v-03b302d9>51%</option><option value=\"52\" data-v-03b302d9>52%</option><option value=\"53\" data-v-03b302d9>53%</option><option value=\"54\" data-v-03b302d9>54%</option><option value=\"55\" data-v-03b302d9>55%</option><option value=\"56\" data-v-03b302d9>56%</option><option value=\"57\" data-v-03b302d9>57%</option><option value=\"58\" data-v-03b302d9>58%</option><option value=\"59\" data-v-03b302d9>59%</option><option value=\"60\" data-v-03b302d9>60%</option><option value=\"61\" data-v-03b302d9>61%</option><option value=\"62\" data-v-03b302d9>62%</option><option value=\"63\" data-v-03b302d9>63%</option><option value=\"64\" data-v-03b302d9>64%</option><option value=\"65\" data-v-03b302d9>65%</option><option value=\"66\" data-v-03b302d9>66%</option><option value=\"67\" data-v-03b302d9>67%</option><option value=\"68\" data-v-03b302d9>68%</option><option value=\"69\" data-v-03b302d9>69%</option><option value=\"70\" data-v-03b302d9>70%</option><option value=\"71\" data-v-03b302d9>71%</option><option value=\"72\" data-v-03b302d9>72%</option><option value=\"73\" data-v-03b302d9>73%</option><option value=\"74\" data-v-03b302d9>74%</option><option value=\"75\" data-v-03b302d9>75%</option><option value=\"76\" data-v-03b302d9>76%</option><option value=\"77\" data-v-03b302d9>77%</option><option value=\"78\" data-v-03b302d9>78%</option><option value=\"79\" data-v-03b302d9>79%</option><option value=\"80\" data-v-03b302d9>80%</option><option value=\"81\" data-v-03b302d9>81%</option><option value=\"82\" data-v-03b302d9>82%</option><option value=\"83\" data-v-03b302d9>83%</option><option value=\"84\" data-v-03b302d9>84%</option><option value=\"85\" data-v-03b302d9>85%</option><option value=\"86\" data-v-03b302d9>86%</option><option value=\"87\" data-v-03b302d9>87%</option><option value=\"88\" data-v-03b302d9>88%</option><option value=\"89\" data-v-03b302d9>89%</option><option value=\"90\" data-v-03b302d9>90%</option><option value=\"91\" data-v-03b302d9>91%</option><option value=\"92\" data-v-03b302d9>92%</option><option value=\"93\" data-v-03b302d9>93%</option><option value=\"94\" data-v-03b302d9>94%</option><option value=\"95\" data-v-03b302d9>95%</option><option value=\"96\" data-v-03b302d9>96%</option><option value=\"97\" data-v-03b302d9>97%</option><option value=\"98\" data-v-03b302d9>98%</option><option value=\"99\" data-v-03b302d9>99%</option><option value=\"100\" data-v-03b302d9>100%</option>", 102);
 
-var _hoisted_583 = [_hoisted_481];
-var _hoisted_584 = {
+var _hoisted_584 = [_hoisted_482];
+var _hoisted_585 = {
   "class": "form-group"
 };
 
-var _hoisted_585 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_586 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "caceling_remakrs"
   }, "Remarks", -1
@@ -109817,32 +109971,32 @@ var _hoisted_585 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_586 = {
+var _hoisted_587 = {
   key: 1,
   "class": "modal-body"
 };
-var _hoisted_587 = {
+var _hoisted_588 = {
   "class": "modal-footer"
 };
-var _hoisted_588 = ["disabled"];
-var _hoisted_589 = {
+var _hoisted_589 = ["disabled"];
+var _hoisted_590 = {
   "class": "modal fade",
   id: "cancelRefundModel",
   tabindex: "3",
   "aria-labelledby": "cancelRefundModelLabel",
   "aria-hidden": "true"
 };
-var _hoisted_590 = {
+var _hoisted_591 = {
   "class": "modal-dialog modal-lg modal-dialog-centered"
 };
-var _hoisted_591 = {
+var _hoisted_592 = {
   "class": "modal-content"
 };
-var _hoisted_592 = {
+var _hoisted_593 = {
   "class": "modal-header"
 };
 
-var _hoisted_593 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_594 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "cancelRefundModelLabel"
@@ -109851,7 +110005,7 @@ var _hoisted_593 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_594 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_595 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -109859,19 +110013,19 @@ var _hoisted_594 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_595 = [_hoisted_594];
-var _hoisted_596 = {
+var _hoisted_596 = [_hoisted_595];
+var _hoisted_597 = {
   key: 0,
   "class": "modal-body"
 };
-var _hoisted_597 = {
+var _hoisted_598 = {
   "class": "form-group"
 };
-var _hoisted_598 = {
+var _hoisted_599 = {
   "for": "cancel_percentage"
 };
 
-var _hoisted_599 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_600 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "class": "text-muted ml-2"
   }, "(Optional)", -1
@@ -109879,14 +110033,14 @@ var _hoisted_599 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_600 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<option value=\"first\" data-v-03b302d9>Select Cancellation Percentage</option><option value=\"0\" data-v-03b302d9>0%</option><option value=\"1\" data-v-03b302d9>1%</option><option value=\"2\" data-v-03b302d9>2%</option><option value=\"3\" data-v-03b302d9>3%</option><option value=\"4\" data-v-03b302d9>4%</option><option value=\"5\" data-v-03b302d9>5%</option><option value=\"6\" data-v-03b302d9>6%</option><option value=\"7\" data-v-03b302d9>7%</option><option value=\"8\" data-v-03b302d9>8%</option><option value=\"9\" data-v-03b302d9>9%</option><option value=\"10\" data-v-03b302d9>10%</option><option value=\"11\" data-v-03b302d9>11%</option><option value=\"12\" data-v-03b302d9>12%</option><option value=\"13\" data-v-03b302d9>13%</option><option value=\"14\" data-v-03b302d9>14%</option><option value=\"15\" data-v-03b302d9>15%</option><option value=\"16\" data-v-03b302d9>16%</option><option value=\"17\" data-v-03b302d9>17%</option><option value=\"18\" data-v-03b302d9>18%</option><option value=\"19\" data-v-03b302d9>19%</option><option value=\"20\" data-v-03b302d9>20%</option><option value=\"21\" data-v-03b302d9>21%</option><option value=\"22\" data-v-03b302d9>22%</option><option value=\"23\" data-v-03b302d9>23%</option><option value=\"24\" data-v-03b302d9>24%</option><option value=\"25\" data-v-03b302d9>25%</option><option value=\"26\" data-v-03b302d9>26%</option><option value=\"27\" data-v-03b302d9>27%</option><option value=\"28\" data-v-03b302d9>28%</option><option value=\"29\" data-v-03b302d9>29%</option><option value=\"30\" data-v-03b302d9>30%</option><option value=\"31\" data-v-03b302d9>31%</option><option value=\"32\" data-v-03b302d9>32%</option><option value=\"33\" data-v-03b302d9>33%</option><option value=\"34\" data-v-03b302d9>34%</option><option value=\"35\" data-v-03b302d9>35%</option><option value=\"36\" data-v-03b302d9>36%</option><option value=\"37\" data-v-03b302d9>37%</option><option value=\"38\" data-v-03b302d9>38%</option><option value=\"39\" data-v-03b302d9>39%</option><option value=\"40\" data-v-03b302d9>40%</option><option value=\"41\" data-v-03b302d9>41%</option><option value=\"42\" data-v-03b302d9>42%</option><option value=\"43\" data-v-03b302d9>43%</option><option value=\"44\" data-v-03b302d9>44%</option><option value=\"45\" data-v-03b302d9>45%</option><option value=\"46\" data-v-03b302d9>46%</option><option value=\"47\" data-v-03b302d9>47%</option><option value=\"48\" data-v-03b302d9>48%</option><option value=\"49\" data-v-03b302d9>49%</option><option value=\"50\" data-v-03b302d9>50%</option><option value=\"51\" data-v-03b302d9>51%</option><option value=\"52\" data-v-03b302d9>52%</option><option value=\"53\" data-v-03b302d9>53%</option><option value=\"54\" data-v-03b302d9>54%</option><option value=\"55\" data-v-03b302d9>55%</option><option value=\"56\" data-v-03b302d9>56%</option><option value=\"57\" data-v-03b302d9>57%</option><option value=\"58\" data-v-03b302d9>58%</option><option value=\"59\" data-v-03b302d9>59%</option><option value=\"60\" data-v-03b302d9>60%</option><option value=\"61\" data-v-03b302d9>61%</option><option value=\"62\" data-v-03b302d9>62%</option><option value=\"63\" data-v-03b302d9>63%</option><option value=\"64\" data-v-03b302d9>64%</option><option value=\"65\" data-v-03b302d9>65%</option><option value=\"66\" data-v-03b302d9>66%</option><option value=\"67\" data-v-03b302d9>67%</option><option value=\"68\" data-v-03b302d9>68%</option><option value=\"69\" data-v-03b302d9>69%</option><option value=\"70\" data-v-03b302d9>70%</option><option value=\"71\" data-v-03b302d9>71%</option><option value=\"72\" data-v-03b302d9>72%</option><option value=\"73\" data-v-03b302d9>73%</option><option value=\"74\" data-v-03b302d9>74%</option><option value=\"75\" data-v-03b302d9>75%</option><option value=\"76\" data-v-03b302d9>76%</option><option value=\"77\" data-v-03b302d9>77%</option><option value=\"78\" data-v-03b302d9>78%</option><option value=\"79\" data-v-03b302d9>79%</option><option value=\"80\" data-v-03b302d9>80%</option><option value=\"81\" data-v-03b302d9>81%</option><option value=\"82\" data-v-03b302d9>82%</option><option value=\"83\" data-v-03b302d9>83%</option><option value=\"84\" data-v-03b302d9>84%</option><option value=\"85\" data-v-03b302d9>85%</option><option value=\"86\" data-v-03b302d9>86%</option><option value=\"87\" data-v-03b302d9>87%</option><option value=\"88\" data-v-03b302d9>88%</option><option value=\"89\" data-v-03b302d9>89%</option><option value=\"90\" data-v-03b302d9>90%</option><option value=\"91\" data-v-03b302d9>91%</option><option value=\"92\" data-v-03b302d9>92%</option><option value=\"93\" data-v-03b302d9>93%</option><option value=\"94\" data-v-03b302d9>94%</option><option value=\"95\" data-v-03b302d9>95%</option><option value=\"96\" data-v-03b302d9>96%</option><option value=\"97\" data-v-03b302d9>97%</option><option value=\"98\" data-v-03b302d9>98%</option><option value=\"99\" data-v-03b302d9>99%</option><option value=\"100\" data-v-03b302d9>100%</option>", 102);
+var _hoisted_601 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<option value=\"first\" data-v-03b302d9>Select Cancellation Percentage</option><option value=\"0\" data-v-03b302d9>0%</option><option value=\"1\" data-v-03b302d9>1%</option><option value=\"2\" data-v-03b302d9>2%</option><option value=\"3\" data-v-03b302d9>3%</option><option value=\"4\" data-v-03b302d9>4%</option><option value=\"5\" data-v-03b302d9>5%</option><option value=\"6\" data-v-03b302d9>6%</option><option value=\"7\" data-v-03b302d9>7%</option><option value=\"8\" data-v-03b302d9>8%</option><option value=\"9\" data-v-03b302d9>9%</option><option value=\"10\" data-v-03b302d9>10%</option><option value=\"11\" data-v-03b302d9>11%</option><option value=\"12\" data-v-03b302d9>12%</option><option value=\"13\" data-v-03b302d9>13%</option><option value=\"14\" data-v-03b302d9>14%</option><option value=\"15\" data-v-03b302d9>15%</option><option value=\"16\" data-v-03b302d9>16%</option><option value=\"17\" data-v-03b302d9>17%</option><option value=\"18\" data-v-03b302d9>18%</option><option value=\"19\" data-v-03b302d9>19%</option><option value=\"20\" data-v-03b302d9>20%</option><option value=\"21\" data-v-03b302d9>21%</option><option value=\"22\" data-v-03b302d9>22%</option><option value=\"23\" data-v-03b302d9>23%</option><option value=\"24\" data-v-03b302d9>24%</option><option value=\"25\" data-v-03b302d9>25%</option><option value=\"26\" data-v-03b302d9>26%</option><option value=\"27\" data-v-03b302d9>27%</option><option value=\"28\" data-v-03b302d9>28%</option><option value=\"29\" data-v-03b302d9>29%</option><option value=\"30\" data-v-03b302d9>30%</option><option value=\"31\" data-v-03b302d9>31%</option><option value=\"32\" data-v-03b302d9>32%</option><option value=\"33\" data-v-03b302d9>33%</option><option value=\"34\" data-v-03b302d9>34%</option><option value=\"35\" data-v-03b302d9>35%</option><option value=\"36\" data-v-03b302d9>36%</option><option value=\"37\" data-v-03b302d9>37%</option><option value=\"38\" data-v-03b302d9>38%</option><option value=\"39\" data-v-03b302d9>39%</option><option value=\"40\" data-v-03b302d9>40%</option><option value=\"41\" data-v-03b302d9>41%</option><option value=\"42\" data-v-03b302d9>42%</option><option value=\"43\" data-v-03b302d9>43%</option><option value=\"44\" data-v-03b302d9>44%</option><option value=\"45\" data-v-03b302d9>45%</option><option value=\"46\" data-v-03b302d9>46%</option><option value=\"47\" data-v-03b302d9>47%</option><option value=\"48\" data-v-03b302d9>48%</option><option value=\"49\" data-v-03b302d9>49%</option><option value=\"50\" data-v-03b302d9>50%</option><option value=\"51\" data-v-03b302d9>51%</option><option value=\"52\" data-v-03b302d9>52%</option><option value=\"53\" data-v-03b302d9>53%</option><option value=\"54\" data-v-03b302d9>54%</option><option value=\"55\" data-v-03b302d9>55%</option><option value=\"56\" data-v-03b302d9>56%</option><option value=\"57\" data-v-03b302d9>57%</option><option value=\"58\" data-v-03b302d9>58%</option><option value=\"59\" data-v-03b302d9>59%</option><option value=\"60\" data-v-03b302d9>60%</option><option value=\"61\" data-v-03b302d9>61%</option><option value=\"62\" data-v-03b302d9>62%</option><option value=\"63\" data-v-03b302d9>63%</option><option value=\"64\" data-v-03b302d9>64%</option><option value=\"65\" data-v-03b302d9>65%</option><option value=\"66\" data-v-03b302d9>66%</option><option value=\"67\" data-v-03b302d9>67%</option><option value=\"68\" data-v-03b302d9>68%</option><option value=\"69\" data-v-03b302d9>69%</option><option value=\"70\" data-v-03b302d9>70%</option><option value=\"71\" data-v-03b302d9>71%</option><option value=\"72\" data-v-03b302d9>72%</option><option value=\"73\" data-v-03b302d9>73%</option><option value=\"74\" data-v-03b302d9>74%</option><option value=\"75\" data-v-03b302d9>75%</option><option value=\"76\" data-v-03b302d9>76%</option><option value=\"77\" data-v-03b302d9>77%</option><option value=\"78\" data-v-03b302d9>78%</option><option value=\"79\" data-v-03b302d9>79%</option><option value=\"80\" data-v-03b302d9>80%</option><option value=\"81\" data-v-03b302d9>81%</option><option value=\"82\" data-v-03b302d9>82%</option><option value=\"83\" data-v-03b302d9>83%</option><option value=\"84\" data-v-03b302d9>84%</option><option value=\"85\" data-v-03b302d9>85%</option><option value=\"86\" data-v-03b302d9>86%</option><option value=\"87\" data-v-03b302d9>87%</option><option value=\"88\" data-v-03b302d9>88%</option><option value=\"89\" data-v-03b302d9>89%</option><option value=\"90\" data-v-03b302d9>90%</option><option value=\"91\" data-v-03b302d9>91%</option><option value=\"92\" data-v-03b302d9>92%</option><option value=\"93\" data-v-03b302d9>93%</option><option value=\"94\" data-v-03b302d9>94%</option><option value=\"95\" data-v-03b302d9>95%</option><option value=\"96\" data-v-03b302d9>96%</option><option value=\"97\" data-v-03b302d9>97%</option><option value=\"98\" data-v-03b302d9>98%</option><option value=\"99\" data-v-03b302d9>99%</option><option value=\"100\" data-v-03b302d9>100%</option>", 102);
 
-var _hoisted_702 = [_hoisted_600];
-var _hoisted_703 = {
+var _hoisted_703 = [_hoisted_601];
+var _hoisted_704 = {
   "class": "form-group"
 };
 
-var _hoisted_704 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_705 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "caceling_remakrs"
   }, "Remarks", -1
@@ -109894,32 +110048,32 @@ var _hoisted_704 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_705 = {
+var _hoisted_706 = {
   key: 1,
   "class": "modal-body"
 };
-var _hoisted_706 = {
+var _hoisted_707 = {
   "class": "modal-footer"
 };
-var _hoisted_707 = ["disabled"];
-var _hoisted_708 = {
+var _hoisted_708 = ["disabled"];
+var _hoisted_709 = {
   "class": "modal fade",
   id: "cancel_all_ticket",
   tabindex: "4",
   "aria-labelledby": "cancelAllModelLabel",
   "aria-hidden": "true"
 };
-var _hoisted_709 = {
+var _hoisted_710 = {
   "class": "modal-dialog modal-lg modal-dialog-centered"
 };
-var _hoisted_710 = {
+var _hoisted_711 = {
   "class": "modal-content"
 };
-var _hoisted_711 = {
+var _hoisted_712 = {
   "class": "modal-header"
 };
 
-var _hoisted_712 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_713 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "cancelAllModelLabel"
@@ -109928,7 +110082,7 @@ var _hoisted_712 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_713 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_714 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -109936,16 +110090,16 @@ var _hoisted_713 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_714 = [_hoisted_713];
-var _hoisted_715 = {
+var _hoisted_715 = [_hoisted_714];
+var _hoisted_716 = {
   key: 0,
   "class": "modal-body"
 };
-var _hoisted_716 = {
+var _hoisted_717 = {
   "class": "form-group"
 };
 
-var _hoisted_717 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_718 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "cancel_percentage"
   }, "Percentage", -1
@@ -109953,14 +110107,14 @@ var _hoisted_717 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_718 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<option value=\"first\" data-v-03b302d9>Select Cancellation Percentage</option><option value=\"0\" data-v-03b302d9>0%</option><option value=\"1\" data-v-03b302d9>1%</option><option value=\"2\" data-v-03b302d9>2%</option><option value=\"3\" data-v-03b302d9>3%</option><option value=\"4\" data-v-03b302d9>4%</option><option value=\"5\" data-v-03b302d9>5%</option><option value=\"6\" data-v-03b302d9>6%</option><option value=\"7\" data-v-03b302d9>7%</option><option value=\"8\" data-v-03b302d9>8%</option><option value=\"9\" data-v-03b302d9>9%</option><option value=\"10\" data-v-03b302d9>10%</option><option value=\"11\" data-v-03b302d9>11%</option><option value=\"12\" data-v-03b302d9>12%</option><option value=\"13\" data-v-03b302d9>13%</option><option value=\"14\" data-v-03b302d9>14%</option><option value=\"15\" data-v-03b302d9>15%</option><option value=\"16\" data-v-03b302d9>16%</option><option value=\"17\" data-v-03b302d9>17%</option><option value=\"18\" data-v-03b302d9>18%</option><option value=\"19\" data-v-03b302d9>19%</option><option value=\"20\" data-v-03b302d9>20%</option><option value=\"21\" data-v-03b302d9>21%</option><option value=\"22\" data-v-03b302d9>22%</option><option value=\"23\" data-v-03b302d9>23%</option><option value=\"24\" data-v-03b302d9>24%</option><option value=\"25\" data-v-03b302d9>25%</option><option value=\"26\" data-v-03b302d9>26%</option><option value=\"27\" data-v-03b302d9>27%</option><option value=\"28\" data-v-03b302d9>28%</option><option value=\"29\" data-v-03b302d9>29%</option><option value=\"30\" data-v-03b302d9>30%</option><option value=\"31\" data-v-03b302d9>31%</option><option value=\"32\" data-v-03b302d9>32%</option><option value=\"33\" data-v-03b302d9>33%</option><option value=\"34\" data-v-03b302d9>34%</option><option value=\"35\" data-v-03b302d9>35%</option><option value=\"36\" data-v-03b302d9>36%</option><option value=\"37\" data-v-03b302d9>37%</option><option value=\"38\" data-v-03b302d9>38%</option><option value=\"39\" data-v-03b302d9>39%</option><option value=\"40\" data-v-03b302d9>40%</option><option value=\"41\" data-v-03b302d9>41%</option><option value=\"42\" data-v-03b302d9>42%</option><option value=\"43\" data-v-03b302d9>43%</option><option value=\"44\" data-v-03b302d9>44%</option><option value=\"45\" data-v-03b302d9>45%</option><option value=\"46\" data-v-03b302d9>46%</option><option value=\"47\" data-v-03b302d9>47%</option><option value=\"48\" data-v-03b302d9>48%</option><option value=\"49\" data-v-03b302d9>49%</option><option value=\"50\" data-v-03b302d9>50%</option><option value=\"51\" data-v-03b302d9>51%</option><option value=\"52\" data-v-03b302d9>52%</option><option value=\"53\" data-v-03b302d9>53%</option><option value=\"54\" data-v-03b302d9>54%</option><option value=\"55\" data-v-03b302d9>55%</option><option value=\"56\" data-v-03b302d9>56%</option><option value=\"57\" data-v-03b302d9>57%</option><option value=\"58\" data-v-03b302d9>58%</option><option value=\"59\" data-v-03b302d9>59%</option><option value=\"60\" data-v-03b302d9>60%</option><option value=\"61\" data-v-03b302d9>61%</option><option value=\"62\" data-v-03b302d9>62%</option><option value=\"63\" data-v-03b302d9>63%</option><option value=\"64\" data-v-03b302d9>64%</option><option value=\"65\" data-v-03b302d9>65%</option><option value=\"66\" data-v-03b302d9>66%</option><option value=\"67\" data-v-03b302d9>67%</option><option value=\"68\" data-v-03b302d9>68%</option><option value=\"69\" data-v-03b302d9>69%</option><option value=\"70\" data-v-03b302d9>70%</option><option value=\"71\" data-v-03b302d9>71%</option><option value=\"72\" data-v-03b302d9>72%</option><option value=\"73\" data-v-03b302d9>73%</option><option value=\"74\" data-v-03b302d9>74%</option><option value=\"75\" data-v-03b302d9>75%</option><option value=\"76\" data-v-03b302d9>76%</option><option value=\"77\" data-v-03b302d9>77%</option><option value=\"78\" data-v-03b302d9>78%</option><option value=\"79\" data-v-03b302d9>79%</option><option value=\"80\" data-v-03b302d9>80%</option><option value=\"81\" data-v-03b302d9>81%</option><option value=\"82\" data-v-03b302d9>82%</option><option value=\"83\" data-v-03b302d9>83%</option><option value=\"84\" data-v-03b302d9>84%</option><option value=\"85\" data-v-03b302d9>85%</option><option value=\"86\" data-v-03b302d9>86%</option><option value=\"87\" data-v-03b302d9>87%</option><option value=\"88\" data-v-03b302d9>88%</option><option value=\"89\" data-v-03b302d9>89%</option><option value=\"90\" data-v-03b302d9>90%</option><option value=\"91\" data-v-03b302d9>91%</option><option value=\"92\" data-v-03b302d9>92%</option><option value=\"93\" data-v-03b302d9>93%</option><option value=\"94\" data-v-03b302d9>94%</option><option value=\"95\" data-v-03b302d9>95%</option><option value=\"96\" data-v-03b302d9>96%</option><option value=\"97\" data-v-03b302d9>97%</option><option value=\"98\" data-v-03b302d9>98%</option><option value=\"99\" data-v-03b302d9>99%</option><option value=\"100\" data-v-03b302d9>100%</option>", 102);
+var _hoisted_719 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createStaticVNode)("<option value=\"first\" data-v-03b302d9>Select Cancellation Percentage</option><option value=\"0\" data-v-03b302d9>0%</option><option value=\"1\" data-v-03b302d9>1%</option><option value=\"2\" data-v-03b302d9>2%</option><option value=\"3\" data-v-03b302d9>3%</option><option value=\"4\" data-v-03b302d9>4%</option><option value=\"5\" data-v-03b302d9>5%</option><option value=\"6\" data-v-03b302d9>6%</option><option value=\"7\" data-v-03b302d9>7%</option><option value=\"8\" data-v-03b302d9>8%</option><option value=\"9\" data-v-03b302d9>9%</option><option value=\"10\" data-v-03b302d9>10%</option><option value=\"11\" data-v-03b302d9>11%</option><option value=\"12\" data-v-03b302d9>12%</option><option value=\"13\" data-v-03b302d9>13%</option><option value=\"14\" data-v-03b302d9>14%</option><option value=\"15\" data-v-03b302d9>15%</option><option value=\"16\" data-v-03b302d9>16%</option><option value=\"17\" data-v-03b302d9>17%</option><option value=\"18\" data-v-03b302d9>18%</option><option value=\"19\" data-v-03b302d9>19%</option><option value=\"20\" data-v-03b302d9>20%</option><option value=\"21\" data-v-03b302d9>21%</option><option value=\"22\" data-v-03b302d9>22%</option><option value=\"23\" data-v-03b302d9>23%</option><option value=\"24\" data-v-03b302d9>24%</option><option value=\"25\" data-v-03b302d9>25%</option><option value=\"26\" data-v-03b302d9>26%</option><option value=\"27\" data-v-03b302d9>27%</option><option value=\"28\" data-v-03b302d9>28%</option><option value=\"29\" data-v-03b302d9>29%</option><option value=\"30\" data-v-03b302d9>30%</option><option value=\"31\" data-v-03b302d9>31%</option><option value=\"32\" data-v-03b302d9>32%</option><option value=\"33\" data-v-03b302d9>33%</option><option value=\"34\" data-v-03b302d9>34%</option><option value=\"35\" data-v-03b302d9>35%</option><option value=\"36\" data-v-03b302d9>36%</option><option value=\"37\" data-v-03b302d9>37%</option><option value=\"38\" data-v-03b302d9>38%</option><option value=\"39\" data-v-03b302d9>39%</option><option value=\"40\" data-v-03b302d9>40%</option><option value=\"41\" data-v-03b302d9>41%</option><option value=\"42\" data-v-03b302d9>42%</option><option value=\"43\" data-v-03b302d9>43%</option><option value=\"44\" data-v-03b302d9>44%</option><option value=\"45\" data-v-03b302d9>45%</option><option value=\"46\" data-v-03b302d9>46%</option><option value=\"47\" data-v-03b302d9>47%</option><option value=\"48\" data-v-03b302d9>48%</option><option value=\"49\" data-v-03b302d9>49%</option><option value=\"50\" data-v-03b302d9>50%</option><option value=\"51\" data-v-03b302d9>51%</option><option value=\"52\" data-v-03b302d9>52%</option><option value=\"53\" data-v-03b302d9>53%</option><option value=\"54\" data-v-03b302d9>54%</option><option value=\"55\" data-v-03b302d9>55%</option><option value=\"56\" data-v-03b302d9>56%</option><option value=\"57\" data-v-03b302d9>57%</option><option value=\"58\" data-v-03b302d9>58%</option><option value=\"59\" data-v-03b302d9>59%</option><option value=\"60\" data-v-03b302d9>60%</option><option value=\"61\" data-v-03b302d9>61%</option><option value=\"62\" data-v-03b302d9>62%</option><option value=\"63\" data-v-03b302d9>63%</option><option value=\"64\" data-v-03b302d9>64%</option><option value=\"65\" data-v-03b302d9>65%</option><option value=\"66\" data-v-03b302d9>66%</option><option value=\"67\" data-v-03b302d9>67%</option><option value=\"68\" data-v-03b302d9>68%</option><option value=\"69\" data-v-03b302d9>69%</option><option value=\"70\" data-v-03b302d9>70%</option><option value=\"71\" data-v-03b302d9>71%</option><option value=\"72\" data-v-03b302d9>72%</option><option value=\"73\" data-v-03b302d9>73%</option><option value=\"74\" data-v-03b302d9>74%</option><option value=\"75\" data-v-03b302d9>75%</option><option value=\"76\" data-v-03b302d9>76%</option><option value=\"77\" data-v-03b302d9>77%</option><option value=\"78\" data-v-03b302d9>78%</option><option value=\"79\" data-v-03b302d9>79%</option><option value=\"80\" data-v-03b302d9>80%</option><option value=\"81\" data-v-03b302d9>81%</option><option value=\"82\" data-v-03b302d9>82%</option><option value=\"83\" data-v-03b302d9>83%</option><option value=\"84\" data-v-03b302d9>84%</option><option value=\"85\" data-v-03b302d9>85%</option><option value=\"86\" data-v-03b302d9>86%</option><option value=\"87\" data-v-03b302d9>87%</option><option value=\"88\" data-v-03b302d9>88%</option><option value=\"89\" data-v-03b302d9>89%</option><option value=\"90\" data-v-03b302d9>90%</option><option value=\"91\" data-v-03b302d9>91%</option><option value=\"92\" data-v-03b302d9>92%</option><option value=\"93\" data-v-03b302d9>93%</option><option value=\"94\" data-v-03b302d9>94%</option><option value=\"95\" data-v-03b302d9>95%</option><option value=\"96\" data-v-03b302d9>96%</option><option value=\"97\" data-v-03b302d9>97%</option><option value=\"98\" data-v-03b302d9>98%</option><option value=\"99\" data-v-03b302d9>99%</option><option value=\"100\" data-v-03b302d9>100%</option>", 102);
 
-var _hoisted_820 = [_hoisted_718];
-var _hoisted_821 = {
+var _hoisted_821 = [_hoisted_719];
+var _hoisted_822 = {
   "class": "form-group"
 };
 
-var _hoisted_822 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_823 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": ""
   }, "Remarks", -1
@@ -109968,32 +110122,32 @@ var _hoisted_822 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_823 = {
+var _hoisted_824 = {
   key: 1,
   "class": "modal-body"
 };
-var _hoisted_824 = {
+var _hoisted_825 = {
   "class": "modal-footer"
 };
-var _hoisted_825 = ["disabled"];
-var _hoisted_826 = {
+var _hoisted_826 = ["disabled"];
+var _hoisted_827 = {
   "class": "modal fade",
   id: "seatAllDetailsModal",
   tabindex: "-1",
   "aria-labelledby": "seatAllDetailsModalLabel",
   "aria-hidden": "true"
 };
-var _hoisted_827 = {
+var _hoisted_828 = {
   "class": "modal-dialog modal-xl modal-dialog-scrollable"
 };
-var _hoisted_828 = {
+var _hoisted_829 = {
   "class": "modal-content"
 };
-var _hoisted_829 = {
+var _hoisted_830 = {
   "class": "modal-header"
 };
 
-var _hoisted_830 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_831 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: "seatAllDetailsModalLabel"
@@ -110002,7 +110156,7 @@ var _hoisted_830 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_831 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_832 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -110010,40 +110164,40 @@ var _hoisted_831 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_832 = [_hoisted_831];
-var _hoisted_833 = {
+var _hoisted_833 = [_hoisted_832];
+var _hoisted_834 = {
   "class": "modal-body p-0"
 };
-var _hoisted_834 = {
+var _hoisted_835 = {
   "class": "card-body"
 };
-var _hoisted_835 = {
+var _hoisted_836 = {
   "class": "row mb-3"
 };
-var _hoisted_836 = {
+var _hoisted_837 = {
   "class": "col-md-12"
 };
-var _hoisted_837 = {
+var _hoisted_838 = {
   "class": "row"
 };
-var _hoisted_838 = {
+var _hoisted_839 = {
   "class": "col-12"
 };
-var _hoisted_839 = {
+var _hoisted_840 = {
   "class": "card"
 };
-var _hoisted_840 = {
+var _hoisted_841 = {
   "class": "card-body p-3"
 };
-var _hoisted_841 = {
+var _hoisted_842 = {
   key: 0,
   "class": "row ml-2 border-bottom"
 };
-var _hoisted_842 = {
+var _hoisted_843 = {
   "class": "col-md-4 d-flex justify-content-start"
 };
 
-var _hoisted_843 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_844 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Seat :", -1
@@ -110051,14 +110205,14 @@ var _hoisted_843 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_844 = {
+var _hoisted_845 = {
   "class": "mb-0 text-muted"
 };
-var _hoisted_845 = {
+var _hoisted_846 = {
   "class": "col-md-4 d-flex justify-content-start"
 };
 
-var _hoisted_846 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_847 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Booked By :", -1
@@ -110066,14 +110220,14 @@ var _hoisted_846 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_847 = {
+var _hoisted_848 = {
   "class": "mb-0 text-muted"
 };
-var _hoisted_848 = {
+var _hoisted_849 = {
   "class": "col-md-4 d-flex justify-content-end"
 };
 
-var _hoisted_849 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_850 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Type:", -1
@@ -110081,23 +110235,23 @@ var _hoisted_849 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_850 = {
+var _hoisted_851 = {
   "class": "mb-0 text-muted text-capitalize"
 };
-var _hoisted_851 = {
+var _hoisted_852 = {
   key: 0
 };
-var _hoisted_852 = {
+var _hoisted_853 = {
   "class": "row my-3 pl-3"
 };
-var _hoisted_853 = {
+var _hoisted_854 = {
   "class": "col-md-4"
 };
-var _hoisted_854 = {
+var _hoisted_855 = {
   "class": "d-flex"
 };
 
-var _hoisted_855 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_856 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Date :", -1
@@ -110105,14 +110259,14 @@ var _hoisted_855 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_856 = {
+var _hoisted_857 = {
   "class": "mb-0"
 };
-var _hoisted_857 = {
+var _hoisted_858 = {
   "class": "d-flex"
 };
 
-var _hoisted_858 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_859 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, " Bus Class :", -1
@@ -110120,14 +110274,14 @@ var _hoisted_858 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_859 = {
+var _hoisted_860 = {
   "class": "mb-0"
 };
-var _hoisted_860 = {
+var _hoisted_861 = {
   "class": "d-flex"
 };
 
-var _hoisted_861 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_862 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Schedule : ", -1
@@ -110135,17 +110289,17 @@ var _hoisted_861 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_862 = {
+var _hoisted_863 = {
   "class": "mb-0"
 };
-var _hoisted_863 = {
+var _hoisted_864 = {
   "class": "col-md-4"
 };
-var _hoisted_864 = {
+var _hoisted_865 = {
   "class": "d-flex"
 };
 
-var _hoisted_865 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_866 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Customer Name : ", -1
@@ -110153,14 +110307,14 @@ var _hoisted_865 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_866 = {
+var _hoisted_867 = {
   "class": "mb-0"
 };
-var _hoisted_867 = {
+var _hoisted_868 = {
   "class": "d-flex"
 };
 
-var _hoisted_868 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_869 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Customer Cnic :", -1
@@ -110168,14 +110322,14 @@ var _hoisted_868 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_869 = {
+var _hoisted_870 = {
   "class": "mb-0"
 };
-var _hoisted_870 = {
+var _hoisted_871 = {
   "class": "d-flex"
 };
 
-var _hoisted_871 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_872 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Customer Phone : ", -1
@@ -110183,17 +110337,17 @@ var _hoisted_871 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_872 = {
+var _hoisted_873 = {
   "class": "mb-0"
 };
-var _hoisted_873 = {
+var _hoisted_874 = {
   "class": "col-md-4"
 };
-var _hoisted_874 = {
+var _hoisted_875 = {
   "class": "d-flex"
 };
 
-var _hoisted_875 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_876 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Booking Date & Time : ", -1
@@ -110201,14 +110355,14 @@ var _hoisted_875 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_876 = {
+var _hoisted_877 = {
   "class": "mb-0"
 };
-var _hoisted_877 = {
+var _hoisted_878 = {
   "class": "d-flex"
 };
 
-var _hoisted_878 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_879 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, " Departure City :", -1
@@ -110216,14 +110370,14 @@ var _hoisted_878 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_879 = {
+var _hoisted_880 = {
   "class": "mb-0"
 };
-var _hoisted_880 = {
+var _hoisted_881 = {
   "class": "d-flex"
 };
 
-var _hoisted_881 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_882 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Destination City : ", -1
@@ -110231,17 +110385,17 @@ var _hoisted_881 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_882 = {
+var _hoisted_883 = {
   "class": "mb-0"
 };
-var _hoisted_883 = {
+var _hoisted_884 = {
   "class": "col-md-4"
 };
-var _hoisted_884 = {
+var _hoisted_885 = {
   "class": "d-flex"
 };
 
-var _hoisted_885 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_886 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", {
     "class": "mb-0 font-weight-bold mr-3"
   }, "Tracking Id", -1
@@ -110249,40 +110403,40 @@ var _hoisted_885 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_886 = {
+var _hoisted_887 = {
   "class": "mb-0"
 };
-var _hoisted_887 = {
+var _hoisted_888 = {
   "class": "row mt-3"
 };
-var _hoisted_888 = {
+var _hoisted_889 = {
   "class": "col-md-12 text-right"
 };
-var _hoisted_889 = ["onClick"];
 var _hoisted_890 = ["onClick"];
 var _hoisted_891 = ["onClick"];
 var _hoisted_892 = ["onClick"];
 var _hoisted_893 = ["onClick"];
 var _hoisted_894 = ["onClick"];
 var _hoisted_895 = ["onClick"];
-var _hoisted_896 = {
+var _hoisted_896 = ["onClick"];
+var _hoisted_897 = {
   "class": "modal fade",
   id: "busClassModal",
   tabindex: "-1",
   "aria-labelledby": "seatAllDetailsModalLabel",
   "aria-hidden": "true"
 };
-var _hoisted_897 = {
+var _hoisted_898 = {
   "class": "modal-dialog modal-dialog-scrollable"
 };
-var _hoisted_898 = {
+var _hoisted_899 = {
   "class": "modal-content"
 };
-var _hoisted_899 = {
+var _hoisted_900 = {
   "class": "modal-header"
 };
 
-var _hoisted_900 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_901 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h5", {
     "class": "modal-title",
     id: ""
@@ -110291,7 +110445,7 @@ var _hoisted_900 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_901 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_902 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
     "aria-hidden": "true"
   }, "×", -1
@@ -110299,19 +110453,19 @@ var _hoisted_901 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_902 = [_hoisted_901];
-var _hoisted_903 = {
+var _hoisted_903 = [_hoisted_902];
+var _hoisted_904 = {
   "class": "modal-body p-0"
 };
-var _hoisted_904 = {
+var _hoisted_905 = {
   "class": "card-body"
 };
-var _hoisted_905 = {
+var _hoisted_906 = {
   "class": "alert alert-light border mb-4",
   role: "status"
 };
 
-var _hoisted_906 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_907 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", {
     "class": "text-muted d-block text-uppercase mb-1"
   }, "Current Bus Class", -1
@@ -110319,14 +110473,14 @@ var _hoisted_906 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_907 = {
+var _hoisted_908 = {
   "class": "row"
 };
-var _hoisted_908 = {
+var _hoisted_909 = {
   "class": "form-group col-md-12"
 };
 
-var _hoisted_909 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_910 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "city_id"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Change Bus Class To"), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -110336,7 +110490,7 @@ var _hoisted_909 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_910 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_911 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: "0"
   }, "Select Bus Class", -1
@@ -110344,25 +110498,25 @@ var _hoisted_910 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_911 = ["value"];
-var _hoisted_912 = {
+var _hoisted_912 = ["value"];
+var _hoisted_913 = {
   "class": "modal-footer bg-whitesmoke br"
 };
-var _hoisted_913 = ["disabled"];
-var _hoisted_914 = {
+var _hoisted_914 = ["disabled"];
+var _hoisted_915 = {
   key: 0,
   "class": "spinner-border spinner-border-sm mr-1",
   role: "status",
   "aria-hidden": "true"
 };
-var _hoisted_915 = {
+var _hoisted_916 = {
   "class": "row"
 };
-var _hoisted_916 = {
+var _hoisted_917 = {
   "class": "form-group col-md-4"
 };
 
-var _hoisted_917 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_918 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "city_id"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Schedule "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -110372,11 +110526,11 @@ var _hoisted_917 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_918 = {
+var _hoisted_919 = {
   "class": "form-group col-md-4"
 };
 
-var _hoisted_919 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_920 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "city_id"
   }, "Route", -1
@@ -110384,11 +110538,11 @@ var _hoisted_919 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_920 = {
+var _hoisted_921 = {
   "class": "form-group col-md-4"
 };
 
-var _hoisted_921 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_922 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "name"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Date "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -110398,11 +110552,11 @@ var _hoisted_921 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_922 = {
+var _hoisted_923 = {
   "class": "form-group col-md-3"
 };
 
-var _hoisted_923 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_924 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "city_id"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Bus "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -110412,7 +110566,7 @@ var _hoisted_923 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_924 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_925 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: ""
   }, "Select Bus Class", -1
@@ -110420,12 +110574,12 @@ var _hoisted_924 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_925 = ["value"];
-var _hoisted_926 = {
+var _hoisted_926 = ["value"];
+var _hoisted_927 = {
   "class": "form-group col-md-3"
 };
 
-var _hoisted_927 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_928 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "assignTerminal"
   }, "Terminal", -1
@@ -110433,7 +110587,7 @@ var _hoisted_927 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_928 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_929 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
     value: ""
   }, "Select Terminal", -1
@@ -110441,12 +110595,12 @@ var _hoisted_928 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_929 = ["value"];
-var _hoisted_930 = {
+var _hoisted_930 = ["value"];
+var _hoisted_931 = {
   "class": "form-group col-md-3"
 };
 
-var _hoisted_931 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_932 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "name"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Bus Driver "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -110456,12 +110610,12 @@ var _hoisted_931 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_932 = ["value"];
-var _hoisted_933 = {
+var _hoisted_933 = ["value"];
+var _hoisted_934 = {
   "class": "form-group col-md-3"
 };
 
-var _hoisted_934 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_935 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "name"
   }, [/*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Bus Host "), /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
@@ -110471,12 +110625,12 @@ var _hoisted_934 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_935 = ["value"];
-var _hoisted_936 = {
+var _hoisted_936 = ["value"];
+var _hoisted_937 = {
   "class": "form-group col-md-12"
 };
 
-var _hoisted_937 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_938 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
     "for": "location"
   }, "Description", -1
@@ -110484,35 +110638,35 @@ var _hoisted_937 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_938 = ["disabled"];
 var _hoisted_939 = ["disabled"];
-var _hoisted_940 = ["action"];
-var _hoisted_941 = ["value"];
+var _hoisted_940 = ["disabled"];
+var _hoisted_941 = ["action"];
 var _hoisted_942 = ["value"];
 var _hoisted_943 = ["value"];
 var _hoisted_944 = ["value"];
 var _hoisted_945 = ["value"];
 var _hoisted_946 = ["value"];
-var _hoisted_947 = ["action"];
-var _hoisted_948 = ["value"];
+var _hoisted_947 = ["value"];
+var _hoisted_948 = ["action"];
 var _hoisted_949 = ["value"];
 var _hoisted_950 = ["value"];
 var _hoisted_951 = ["value"];
 var _hoisted_952 = ["value"];
 var _hoisted_953 = ["value"];
 var _hoisted_954 = ["value"];
-var _hoisted_955 = ["action"];
-var _hoisted_956 = ["value"];
+var _hoisted_955 = ["value"];
+var _hoisted_956 = ["action"];
 var _hoisted_957 = ["value"];
 var _hoisted_958 = ["value"];
 var _hoisted_959 = ["value"];
 var _hoisted_960 = ["value"];
 var _hoisted_961 = ["value"];
-var _hoisted_962 = ["action"];
-var _hoisted_963 = ["value"];
+var _hoisted_962 = ["value"];
+var _hoisted_963 = ["action"];
 var _hoisted_964 = ["value"];
+var _hoisted_965 = ["value"];
 
-var _hoisted_965 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_966 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "duplicate",
@@ -110522,11 +110676,11 @@ var _hoisted_965 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_966 = ["action"];
-var _hoisted_967 = ["value"];
+var _hoisted_967 = ["action"];
 var _hoisted_968 = ["value"];
+var _hoisted_969 = ["value"];
 
-var _hoisted_969 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_970 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "duplicate",
@@ -110536,11 +110690,11 @@ var _hoisted_969 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_970 = ["action"];
-var _hoisted_971 = ["value"];
+var _hoisted_971 = ["action"];
 var _hoisted_972 = ["value"];
+var _hoisted_973 = ["value"];
 
-var _hoisted_973 = /*#__PURE__*/_withScopeId(function () {
+var _hoisted_974 = /*#__PURE__*/_withScopeId(function () {
   return /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "duplicate",
@@ -110550,9 +110704,9 @@ var _hoisted_973 = /*#__PURE__*/_withScopeId(function () {
   );
 });
 
-var _hoisted_974 = ["action"];
-var _hoisted_975 = ["value"];
+var _hoisted_975 = ["action"];
 var _hoisted_976 = ["value"];
+var _hoisted_977 = ["value"];
 function render(_ctx, _cache, $props, $setup, $data, $options) {
   var _$data$firstScheduleD,
       _$data$firstScheduleD2,
@@ -110799,24 +110953,25 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   )])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_90, [_ctx.checkForSubmenuButtons('terminal-id') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_91, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_92, [_hoisted_93, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     "class": "form-control",
     id: "Terminals",
-    onChange: _cache[20] || (_cache[20] = function ($event) {
-      $options.fetchScheduleData();
+    onChange: _cache[20] || (_cache[20] = function () {
+      return $options.changeBookingTerminal && $options.changeBookingTerminal.apply($options, arguments);
     }),
     "onUpdate:modelValue": _cache[21] || (_cache[21] = function ($event) {
       return $data.addForm.terminalId = $event;
-    })
-  }, [_hoisted_94, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.terminals, function (terminal, i) {
+    }),
+    disabled: $data.bookingLoading
+  }, [_hoisted_95, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.terminals, function (terminal, i) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
       value: terminal.id,
       key: i
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.changeToUpperCase(terminal.city.name)) + " - " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.changeToUpperCase(terminal.name)), 9
     /* TEXT, PROPS */
-    , _hoisted_95);
+    , _hoisted_96);
   }), 128
   /* KEYED_FRAGMENT */
-  ))], 544
-  /* HYDRATE_EVENTS, NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.addForm.terminalId]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.checkForSubmenu('jazz-cash-refund') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_96, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_97, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Transaction No "), $options.isOnlineTerminalSelected ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_98, "*")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  ))], 40
+  /* PROPS, HYDRATE_EVENTS */
+  , _hoisted_94), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.addForm.terminalId]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.checkForSubmenu('jazz-cash-refund') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_97, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_98, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Transaction No "), $options.isOnlineTerminalSelected ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_99, "*")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     "class": "form-control",
     id: "fullName",
@@ -110826,18 +110981,18 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     required: $options.isOnlineTerminalSelected
   }, null, 8
   /* PROPS */
-  , _hoisted_99), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.transaction_id]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_100, [$data.showDropdown ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_101, [_hoisted_102, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  , _hoisted_100), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.transaction_id]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_101, [$data.showDropdown ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_102, [_hoisted_103, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     "class": "form-control",
     "onUpdate:modelValue": _cache[23] || (_cache[23] = function ($event) {
       return $data.selectedOption = $event;
     })
-  }, _hoisted_107, 512
+  }, _hoisted_108, 512
   /* NEED_PATCH */
   ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.selectedOption]])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(!_ctx.checkForSubmenuButtons('terminal-id') ? 'col-md-12 mt-3 mb-3' : 'col-md-12 mt-3')
-  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_108, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_109, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
     "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)([!_ctx.checkForSubmenuButtons('terminal-id') ? 'col-md-4' : 'col-md-4', "align-self-center"])
-  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_109, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_110, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "checkbox",
     "class": "custom-control-input",
     id: "femaleCheckBox",
@@ -110849,12 +111004,12 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     name: "gender"
   }, null, 8
   /* PROPS */
-  , _hoisted_110), _hoisted_111])], 2
+  , _hoisted_111), _hoisted_112])], 2
   /* CLASS */
   ), _ctx.checkForSubmenuButtons('advance-booking') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
     key: 0,
     "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)([!_ctx.checkForSubmenuButtons('terminal-id') ? 'col-md-4' : 'col-md-4', "align-self-center"])
-  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_112, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_113, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "checkbox",
     "class": "custom-control-input",
     id: "bookingTypeCheckBox",
@@ -110866,9 +111021,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     name: "bookingType"
   }, null, 8
   /* PROPS */
-  , _hoisted_113), _hoisted_114])], 2
+  , _hoisted_114), _hoisted_115])], 2
   /* CLASS */
-  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_115, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_116, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_116, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_117, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "checkbox",
     "class": "custom-control-input",
     id: "bookingTypeCheckBox1",
@@ -110877,9 +111032,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelCheckbox, $data.showDropdown]]), _hoisted_117])])])], 2
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelCheckbox, $data.showDropdown]]), _hoisted_118])])])], 2
   /* CLASS */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_118, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_119, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_120, [_hoisted_121, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_119, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_120, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_121, [_hoisted_122, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     readonly: "",
     "class": "form-control",
@@ -110889,7 +111044,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.selectedSeats]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_122, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_123, [_hoisted_124, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.selectedSeats]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_123, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_124, [_hoisted_125, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     readonly: "",
     "class": "form-control",
@@ -110899,7 +111054,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.selectedSeats.length]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_125, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_126, [_hoisted_127, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.selectedSeats.length]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_126, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_127, [_hoisted_128, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     readonly: "",
     "class": "form-control font-weight-bold",
@@ -110909,7 +111064,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.totalFare]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_128, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_129, [_hoisted_130, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.totalFare]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_129, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_130, [_hoisted_131, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "number",
     min: "0",
     step: "any",
@@ -110924,9 +111079,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     readonly: $data.addForm.discount_otp_valid || !_ctx.checkForSubmenuButtons('discount-field')
   }, null, 40
   /* PROPS, HYDRATE_EVENTS */
-  , _hoisted_131), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.discount, void 0, {
+  , _hoisted_132), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.discount, void 0, {
     number: true
-  }]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" always readonly since discount is applied via OTP ")])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_132, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_133, [_hoisted_134, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" always readonly since discount is applied via OTP ")])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_133, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_134, [_hoisted_135, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     "class": "form-control",
     readonly: "",
@@ -110935,7 +111090,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.totalAmount]])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_135, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_136, [_ctx.checkForSubmenuButtons('assign-bus') && $data.hideDivButtonsDrop ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.addForm.totalAmount]])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_136, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_137, [_ctx.checkForSubmenuButtons('assign-bus') && $data.hideDivButtonsDrop ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
     key: 0,
     type: "button",
     "class": "btn btn-primary btn-sm",
@@ -110950,11 +111105,11 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[34] || (_cache[34] = function ($event) {
       return $options.fixLoadedTicketSchedule();
     })
-  }, [$data.fixScheduleLoading ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_138)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.fixScheduleLoading ? "Fixing..." : "Fix Schedule"), 1
+  }, [$data.fixScheduleLoading ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_139)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.fixScheduleLoading ? "Fixing..." : "Fix Schedule"), 1
   /* TEXT */
   )], 8
   /* PROPS */
-  , _hoisted_137)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('terminal-invoice') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+  , _hoisted_138)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('terminal-invoice') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
     key: 2,
     "class": "btn btn-info ml-1 btn-sm",
     onClick: _cache[35] || (_cache[35] = function ($event) {
@@ -110984,7 +111139,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     }, ["enter"]))
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.addForm.type == 'advance booking' ? 'Reserved Seat' : 'Generate Ticket'), 41
   /* TEXT, PROPS, HYDRATE_EVENTS */
-  , _hoisted_139)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_140, [_ctx.checkForSubmenuButtons('drop-schedule') && !$data.hideDivButtonsDrop ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("a", {
+  , _hoisted_140)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_141, [_ctx.checkForSubmenuButtons('drop-schedule') && !$data.hideDivButtonsDrop ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("a", {
     key: 0,
     href: "#",
     "class": "btn btn-outline-secondary mr-1 btn-sm",
@@ -110994,7 +111149,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     disabled: $data.revertScheduleButton
   }, " Revert Schedule ", 8
   /* PROPS */
-  , _hoisted_141)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('seat-details') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+  , _hoisted_142)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('seat-details') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
     key: 1,
     "class": "btn btn-outline-secondary btn-sm text-dark mr-2",
     onClick: _cache[41] || (_cache[41] = function ($event) {
@@ -111007,7 +111162,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[42] || (_cache[42] = function ($event) {
       return _ctx.$refs.ticketActivity.open();
     })
-  }, [_hoisted_142, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Ticket Details ")])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('message-bus') && $data.hideDivButtonsDrop ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("a", _hoisted_143, " Message ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('bus-class') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+  }, [_hoisted_143, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Ticket Details ")])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('message-bus') && $data.hideDivButtonsDrop ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("a", _hoisted_144, " Message ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('bus-class') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
     key: 4,
     "class": "btn btn-outline-secondary btn-sm text-dark mr-2",
     onClick: _cache[43] || (_cache[43] = function ($event) {
@@ -111022,7 +111177,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     disabled: $data.dropScheduleButton
   }, " Drop Schedule ", 8
   /* PROPS */
-  , _hoisted_144)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_145)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     "class": "btn btn-secondary btn-sm text-dark",
     onClick: _cache[45] || (_cache[45] = function ($event) {
       return $options.fetchScheduleData();
@@ -111030,48 +111185,48 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     disabled: $data.getSchedule
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.getSchedule ? "Loading..." : 'Refresh'), 9
   /* TEXT, PROPS */
-  , _hoisted_145)]), $data.showBookingDiv && $data.schedule && $data.schedule.departure_passenger_summary ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_146, [_hoisted_147, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_148, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("table", _hoisted_149, [_hoisted_150, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tbody", null, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.schedule.departure_passenger_summary, function (city) {
+  , _hoisted_146)]), $data.showBookingDiv && $data.schedule && $data.schedule.departure_passenger_summary ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_147, [_hoisted_148, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_149, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("table", _hoisted_150, [_hoisted_151, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tbody", null, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.schedule.departure_passenger_summary, function (city) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("tr", {
       key: city.city_id
     }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(city.city_name), 1
     /* TEXT */
-    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", _hoisted_151, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(city.passengers), 1
+    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", _hoisted_152, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(city.passengers), 1
     /* TEXT */
     )]);
   }), 128
   /* KEYED_FRAGMENT */
-  )), !$data.schedule.departure_passenger_summary.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("tr", _hoisted_152, _hoisted_154)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), !$data.hideDivButtonsDrop || $data.dropHistory.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
+  )), !$data.schedule.departure_passenger_summary.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("tr", _hoisted_153, _hoisted_155)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), !$data.hideDivButtonsDrop || $data.dropHistory.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
     key: 1,
     "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["alert dropped-schedule-alert mt-3 mb-0", $data.hideDivButtonsDrop ? 'alert-info schedule-reactivated-alert' : 'alert-warning']),
     role: "alert"
-  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_155, [_hoisted_156, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_157, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", _hoisted_158, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.hideDivButtonsDrop ? 'Schedule reactivated' : 'Schedule dropped'), 1
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_156, [_hoisted_157, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_158, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", _hoisted_159, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.hideDivButtonsDrop ? 'Schedule reactivated' : 'Schedule dropped'), 1
   /* TEXT */
-  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_159, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.hideDivButtonsDrop ? 'The previous drop was reverted. Its history is retained below.' : 'Booking is unavailable for this dropped schedule.'), 1
+  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_160, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.hideDivButtonsDrop ? 'The previous drop was reverted. Its history is retained below.' : 'Booking is unavailable for this dropped schedule.'), 1
   /* TEXT */
-  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_160, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_161, [_hoisted_162, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_$data$firstScheduleD = $data.firstScheduleDrop) === null || _$data$firstScheduleD === void 0 ? void 0 : _$data$firstScheduleD.by) || 'Not recorded'), 1
+  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_161, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_162, [_hoisted_163, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_$data$firstScheduleD = $data.firstScheduleDrop) === null || _$data$firstScheduleD === void 0 ? void 0 : _$data$firstScheduleD.by) || 'Not recorded'), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_163, [_hoisted_164, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_$data$firstScheduleD2 = $data.firstScheduleDrop) === null || _$data$firstScheduleD2 === void 0 ? void 0 : _$data$firstScheduleD2.at_display) || 'Not recorded'), 1
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_164, [_hoisted_165, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_$data$firstScheduleD2 = $data.firstScheduleDrop) === null || _$data$firstScheduleD2 === void 0 ? void 0 : _$data$firstScheduleD2.at_display) || 'Not recorded'), 1
   /* TEXT */
-  )])]), (_$data$droppedSchedul = $data.droppedSchedule) !== null && _$data$droppedSchedul !== void 0 && _$data$droppedSchedul.reason ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_165, [_hoisted_166, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.droppedSchedule.reason), 1
+  )])]), (_$data$droppedSchedul = $data.droppedSchedule) !== null && _$data$droppedSchedul !== void 0 && _$data$droppedSchedul.reason ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_166, [_hoisted_167, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.droppedSchedule.reason), 1
   /* TEXT */
-  )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.dropHistory.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_167, [_hoisted_168, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("ol", _hoisted_169, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.dropHistory, function (event) {
+  )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.dropHistory.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_168, [_hoisted_169, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("ol", _hoisted_170, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.dropHistory, function (event) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("li", {
       key: event.key,
       "class": "schedule-drop-event"
-    }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_170, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("b", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(event.action), 1
+    }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_171, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("b", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(event.action), 1
     /* TEXT */
     ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(event.at_display), 1
     /* TEXT */
     )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", null, "By: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(event.by), 1
     /* TEXT */
-    ), event.reason ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_171, "Reason: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(event.reason), 1
+    ), event.reason ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_172, "Reason: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(event.reason), 1
     /* TEXT */
     )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]);
   }), 128
   /* KEYED_FRAGMENT */
-  ))]), _hoisted_172])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])], 2
+  ))]), _hoisted_173])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])], 2
   /* CLASS */
-  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("                                        Seat Map"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_173, [$data.showBookingDiv ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, {
+  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("                                        Seat Map"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_174, [$data.showBookingDiv ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, {
     key: 0
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.schedule.bus_class.seat_map, function (record, rowIndex) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
@@ -111080,7 +111235,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     }, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(record, function (col, colIndex) {
       return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
         key: colIndex
-      }, [col.reserved ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_174, [($data.allowedSeats !== 0 ? $data.allowedSeats.includes(parseInt(col.seatNo)) : true) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
+      }, [col.reserved ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_175, [($data.allowedSeats !== 0 ? $data.allowedSeats.includes(parseInt(col.seatNo)) : true) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
         key: 0,
         "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["image-span d-block text-center text-white shadow", $options.getClasses(col)]),
         onClick: function onClick($event) {
@@ -111091,9 +111246,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         style: (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeStyle)($options.getStyle(col))
       }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(col.seatNo), 1
       /* TEXT */
-      ), _hoisted_176, col.type && col.type == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_177, _hoisted_179)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_180, _hoisted_182)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'over-issue' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_183, _hoisted_185)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'not_for_sale' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_186, _hoisted_188)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)], 14
+      ), _hoisted_177, col.type && col.type == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_178, _hoisted_180)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_181, _hoisted_183)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'over-issue' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_184, _hoisted_186)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'not_for_sale' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_187, _hoisted_189)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)], 14
       /* CLASS, STYLE, PROPS */
-      , _hoisted_175)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
+      , _hoisted_176)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
         key: 1,
         "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["image-span d-block text-center text-white shadow", $options.getClasses(col)]),
         title: $options.getTitle(col),
@@ -111103,9 +111258,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(col.seatNo), 1
       /* TEXT */
-      ), _hoisted_190, _hoisted_191], 10
+      ), _hoisted_191, _hoisted_192], 10
       /* CLASS, PROPS */
-      , _hoisted_189))])) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_192))]);
+      , _hoisted_190))])) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_193))]);
     }), 128
     /* KEYED_FRAGMENT */
     ))]);
@@ -111113,16 +111268,16 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   /* KEYED_FRAGMENT */
   )) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, {
     key: 1
-  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" loader "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_193, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(10, function (rowIndex) {
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" loader "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_194, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(10, function (rowIndex) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", {
       key: 'loader-row-' + rowIndex,
       "class": "seat-row"
-    }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Left 2 seat skeletons "), _hoisted_194, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Aisle "), _hoisted_195, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Right 2 seat skeletons "), _hoisted_196]);
+    }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Left 2 seat skeletons "), _hoisted_195, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Aisle "), _hoisted_196, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Right 2 seat skeletons "), _hoisted_197]);
   }), 64
   /* STABLE_FRAGMENT */
   ))])], 2112
   /* STABLE_FRAGMENT, DEV_ROOT_FRAGMENT */
-  ))]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" side bar "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_197, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_198, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_199, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_200, [_hoisted_201, $data.schedule && $data.schedule.quota && $data.schedule.quota.limit !== null ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_212, _hoisted_215)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" <div class=\"border-bottom w-100\">\r\n                                                    <div class=\"my-1\" style=\"padding-bottom: 10px !important;\">\r\n                                                        <div class=\"bg-danger text-dark circles mr-1 border shadow\"><i\r\n                                                            class=\"fas fa-minus-circle\"></i></div>\r\n                                                        <span class=\"text-wrap\">Not For Sale</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-1\">\r\n                                                        <div\r\n                                                            class=\"circles icons-legend mr-1 border shadow\">\r\n                                                            <i class=\"fas fa-check\"></i>\r\n                                                        </div>\r\n                                                        <span class=\"text-wrap mrn\">Advance Issued</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-2\">\r\n                                                        <div\r\n                                                            class=\"fas fa-check-double circles icons-legend shadow mr-1 border\"\r\n                                                        ></div>\r\n                                                        <span class=\"text-wrap mrn\">Confirmed Booked</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-2\">\r\n                                                        <div\r\n                                                            class=\"partial-seat circles mr-1 border shadow\"></div>\r\n                                                        <span class=\"text-wrap mrn\"\r\n                                                              style=\"margin-top:-10px;\">Partial Seat</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-2\">\r\n                                                        <div class=\"circles icons-legend mr-1 border shadow\">\r\n                                                            <i class=\"far fa-hand-paper text-dark\"></i>\r\n                                                        </div>\r\n                                                        <span\r\n                                                            class=\"text-wrap mrn\">Over Issue</span>\r\n                                                    </div>\r\n                                                </div> "), ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.allSeatClasses, function (seatClass, i) {
+  ))]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" side bar "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_198, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_199, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_200, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_201, [_hoisted_202, $data.schedule && $data.schedule.quota && $data.schedule.quota.limit !== null ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_213, _hoisted_216)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" <div class=\"border-bottom w-100\">\r\n                                                    <div class=\"my-1\" style=\"padding-bottom: 10px !important;\">\r\n                                                        <div class=\"bg-danger text-dark circles mr-1 border shadow\"><i\r\n                                                            class=\"fas fa-minus-circle\"></i></div>\r\n                                                        <span class=\"text-wrap\">Not For Sale</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-1\">\r\n                                                        <div\r\n                                                            class=\"circles icons-legend mr-1 border shadow\">\r\n                                                            <i class=\"fas fa-check\"></i>\r\n                                                        </div>\r\n                                                        <span class=\"text-wrap mrn\">Advance Issued</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-2\">\r\n                                                        <div\r\n                                                            class=\"fas fa-check-double circles icons-legend shadow mr-1 border\"\r\n                                                        ></div>\r\n                                                        <span class=\"text-wrap mrn\">Confirmed Booked</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-2\">\r\n                                                        <div\r\n                                                            class=\"partial-seat circles mr-1 border shadow\"></div>\r\n                                                        <span class=\"text-wrap mrn\"\r\n                                                              style=\"margin-top:-10px;\">Partial Seat</span>\r\n                                                    </div>\r\n                                                    <div class=\"my-2\">\r\n                                                        <div class=\"circles icons-legend mr-1 border shadow\">\r\n                                                            <i class=\"far fa-hand-paper text-dark\"></i>\r\n                                                        </div>\r\n                                                        <span\r\n                                                            class=\"text-wrap mrn\">Over Issue</span>\r\n                                                    </div>\r\n                                                </div> "), ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.allSeatClasses, function (seatClass, i) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
       "class": "my-1",
       key: i
@@ -111133,22 +111288,22 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       })
     }, null, 4
     /* STYLE */
-    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_216, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(seatClass.name), 1
+    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_217, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(seatClass.name), 1
     /* TEXT */
     )]);
   }), 128
   /* KEYED_FRAGMENT */
-  )), $data.showBookingDiv && $data.schedule && $data.schedule.quota && $data.schedule.quota.limit !== null ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_217, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Quota " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.schedule.quota.used) + "/" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.schedule.quota.limit) + " used", 1
+  )), $data.showBookingDiv && $data.schedule && $data.schedule.quota && $data.schedule.quota.limit !== null ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_218, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Quota " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.schedule.quota.used) + "/" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.schedule.quota.limit) + " used", 1
   /* TEXT */
-  )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.showBookingDiv ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_218, [_hoisted_219, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Bus: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_220, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.BusNo), 1
+  )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.showBookingDiv ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_219, [_hoisted_220, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Bus: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_221, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.BusNo), 1
   /* TEXT */
-  )]), _hoisted_221, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Booked: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_222, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.totalSeatsBooked), 1
+  )]), _hoisted_222, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Booked: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_223, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.totalSeatsBooked), 1
   /* TEXT */
-  )]), _hoisted_223, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Issued: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_224, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.totalSeatsIssued), 1
+  )]), _hoisted_224, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Issued: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_225, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.totalSeatsIssued), 1
   /* TEXT */
-  )]), _hoisted_225, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Available: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_226, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.totalSeatsAvailable), 1
+  )]), _hoisted_226, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Available: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_227, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.totalSeatsAvailable), 1
   /* TEXT */
-  )]), _hoisted_227, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("ELT: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  )]), _hoisted_228, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("ELT: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     title: "View ELT Details",
     "data-target": "#elt_detail_modal",
     "data-toggle": "modal",
@@ -111156,7 +111311,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     "class": "btn-primary btn btn-sm"
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.eltDetailsModel.length), 9
   /* TEXT, PROPS */
-  , _hoisted_228)]), _hoisted_229, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("OverIssue Seat: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_229)]), _hoisted_230, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("OverIssue Seat: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     title: "View Over Issue Seat  Details",
     "data-target": "#overIssue_detail_modal",
     "data-toggle": "modal",
@@ -111164,13 +111319,13 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     "class": "btn-primary btn btn-sm"
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.overIssueSeatsRevert.length), 9
   /* TEXT, PROPS */
-  , _hoisted_230)]), _hoisted_231, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("T/Discount: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_232, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.terminalDiscount), 1
+  , _hoisted_231)]), _hoisted_232, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("T/Discount: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_233, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.terminalDiscount), 1
   /* TEXT */
-  )]), _hoisted_233, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("S/Discount: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_234, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.appliedDiscount), 1
+  )]), _hoisted_234, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("S/Discount: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_235, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.appliedDiscount), 1
   /* TEXT */
-  )]), _hoisted_235, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Surcharge: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_236, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.appliedSurcharge), 1
+  )]), _hoisted_236, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Surcharge: "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_237, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(this.appliedSurcharge), 1
   /* TEXT */
-  )])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _hoisted_237])])])])])])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        ELT Deatils MOdel"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_238, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_239, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_240, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_241, [_hoisted_242, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  )])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _hoisted_238])])])])])])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        ELT Deatils MOdel"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_239, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_240, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_241, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_242, [_hoisted_243, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111178,7 +111333,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[46] || (_cache[46] = function ($event) {
       return $options.closeEltDetail();
     })
-  }, _hoisted_244)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_245, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_246, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Table "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_247, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_248, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("table", _hoisted_249, [_hoisted_250, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tbody", null, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.eltDetailsModel, function (single, i) {
+  }, _hoisted_245)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_246, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_247, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Table "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_248, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_249, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("table", _hoisted_250, [_hoisted_251, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("tbody", null, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.eltDetailsModel, function (single, i) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("tr", {
       key: i
     }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(i + 1), 1
@@ -111194,14 +111349,14 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     )]);
   }), 128
   /* KEYED_FRAGMENT */
-  ))])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" END TABLE ")])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_251, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ))])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" END TABLE ")])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_252, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-secondary",
     "data-dismiss": "modal",
     onClick: _cache[47] || (_cache[47] = function ($event) {
       return $options.closeEltDetail();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        Message MOdel"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_252, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_253, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_254, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_255, [_hoisted_256, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        Message MOdel"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_253, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_254, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_255, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_256, [_hoisted_257, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111209,7 +111364,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[48] || (_cache[48] = function ($event) {
       return $options.closeMessageModal();
     })
-  }, _hoisted_258)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_259, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_260, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_261, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Message Title "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_262, [_hoisted_263, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }, _hoisted_259)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_260, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_261, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_262, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Message Title "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_263, [_hoisted_264, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     id: "message_title",
     "class": "form-control",
@@ -111219,7 +111374,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Enter message title"
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.messageData.title]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Message Body "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_264, [_hoisted_265, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.messageData.title]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Message Body "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_265, [_hoisted_266, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
     id: "message_body",
     "class": "form-control",
     "onUpdate:modelValue": _cache[50] || (_cache[50] = function ($event) {
@@ -111229,7 +111384,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Write your message here..."
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.messageData.body]])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_266, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.messageData.body]])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_267, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["btn btn-primary", {
       'btn-progress': $data.messageLoader
@@ -111246,7 +111401,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[52] || (_cache[52] = function ($event) {
       return $options.closeMessageModal();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        OverIssue Detail Modal "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_267, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_268, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_269, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_270, [_hoisted_271, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        OverIssue Detail Modal "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_268, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_269, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_270, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_271, [_hoisted_272, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111254,34 +111409,34 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[53] || (_cache[53] = function ($event) {
       return $options.closeOverIssueDetail();
     })
-  }, _hoisted_273)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_274, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_275, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_276, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_277, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.overIssueSeatsRevert, function (singleSeat, i) {
-    return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_278, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_279, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_280, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_281, [_hoisted_282, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_283, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.seat_no), 1
+  }, _hoisted_274)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_275, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_276, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_277, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_278, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.overIssueSeatsRevert, function (singleSeat, i) {
+    return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_279, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_280, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_281, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_282, [_hoisted_283, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_284, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.seat_no), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_284, [_hoisted_285, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", _hoisted_286, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.OverIssueDate), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_285, [_hoisted_286, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", _hoisted_287, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.OverIssueDate), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_287, [_hoisted_288, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_289, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.type), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_288, [_hoisted_289, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_290, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.type), 1
     /* TEXT */
-    )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_290, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_291, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_292, [_hoisted_293, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_294, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.date), 1
+    )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_291, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_292, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_293, [_hoisted_294, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_295, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.date), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_295, [_hoisted_296, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_297, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.bus_class.name), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_296, [_hoisted_297, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_298, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.bus_class.name), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_298, [_hoisted_299, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_300, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.schedule.name), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_299, [_hoisted_300, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_301, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.schedule.name), 1
     /* TEXT */
-    )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_301, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_302, [_hoisted_303, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_304, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.customer.name), 1
+    )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_302, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_303, [_hoisted_304, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_305, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.customer.name), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_305, [_hoisted_306, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_307, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.cnicFormat(singleSeat.customer.cnic)), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_306, [_hoisted_307, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_308, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.cnicFormat(singleSeat.customer.cnic)), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_308, [_hoisted_309, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_310, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.phoneFormat(singleSeat.customer.contact)), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_309, [_hoisted_310, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_311, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.phoneFormat(singleSeat.customer.contact)), 1
     /* TEXT */
-    )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_311, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_312, [_hoisted_313, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_314, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.bookingDate), 1
+    )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_312, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_313, [_hoisted_314, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_315, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.bookingDate), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_315, [_hoisted_316, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_317, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.departure_city.name), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_316, [_hoisted_317, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_318, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.departure_city.name), 1
     /* TEXT */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_318, [_hoisted_319, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_320, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.destination_city.name), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_319, [_hoisted_320, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_321, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.destination_city.name), 1
     /* TEXT */
-    )])]), _hoisted_321, _hoisted_322, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_323, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_324, [_hoisted_325, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_326, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.overIssueBy), 1
+    )])]), _hoisted_322, _hoisted_323, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_324, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_325, [_hoisted_326, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_327, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(singleSeat.overIssueBy), 1
     /* TEXT */
-    )])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Buttons"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_327, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_328, [_ctx.checkForSubmenuButtons('duplicate-ticket') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+    )])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Buttons"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_328, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_329, [_ctx.checkForSubmenuButtons('duplicate-ticket') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
       key: 0,
       type: "button",
       "class": "btn btn-secondary text-dark",
@@ -111290,7 +111445,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       }
     }, "Duplicate Ticket ", 8
     /* PROPS */
-    , _hoisted_329)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+    , _hoisted_330)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
       onClick: function onClick($event) {
         return $options.revertOverIssueFunction(singleSeat);
       },
@@ -111299,17 +111454,17 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       disabled: $data.loadingRevertButton
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.loadingRevertButton ? 'Loading...' : 'Revert Over Issue'), 9
     /* TEXT, PROPS */
-    , _hoisted_330)])])])]);
+    , _hoisted_331)])])])]);
   }), 256
   /* UNKEYED_FRAGMENT */
-  ))])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_331, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ))])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_332, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-secondary",
     "data-dismiss": "modal",
     onClick: _cache[54] || (_cache[54] = function ($event) {
       return $options.closeOverIssueDetail();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Add ELT "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_332, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_333, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_334, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_335, [_hoisted_336, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Add ELT "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_333, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_334, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_335, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_336, [_hoisted_337, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111317,7 +111472,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[55] || (_cache[55] = function ($event) {
       return $options.closeElt();
     })
-  }, _hoisted_338)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_339, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_340, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_341, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_342, [_hoisted_343, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }, _hoisted_339)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_340, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_341, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_342, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_343, [_hoisted_344, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     "class": "form-control",
     placeholder: "Enter Elt Weight",
@@ -111331,7 +111486,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 40
   /* PROPS, HYDRATE_EVENTS */
-  , _hoisted_344), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.eltData.eltWeight]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_345, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_346, [_hoisted_347, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_345), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.eltData.eltWeight]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_346, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_347, [_hoisted_348, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "text",
     "class": "form-control",
     placeholder: "Enter Elt Price",
@@ -111345,7 +111500,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 40
   /* PROPS, HYDRATE_EVENTS */
-  , _hoisted_348), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.eltData.eltPrice]])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_349, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_350, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_351, [_hoisted_352, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+  , _hoisted_349), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.eltData.eltPrice]])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_350, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_351, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_352, [_hoisted_353, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
     "class": "form-control",
     id: "description",
     placeholder: "Enter Elt Description",
@@ -111355,7 +111510,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 8
   /* PROPS */
-  , _hoisted_353), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.eltData.dataDescription]])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_354, [$data.EltButton || !$data.editAbleELT ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+  , _hoisted_354), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.eltData.dataDescription]])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_355, [$data.EltButton || !$data.editAbleELT ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
     key: 0,
     type: "button",
     "class": "btn btn-primary",
@@ -111385,7 +111540,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[64] || (_cache[64] = function ($event) {
       return $options.closeElt();
     })
-  }, "Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Over Issue Model"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_355, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_356, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_357, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_358, [_hoisted_359, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, "Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Over Issue Model"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_356, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_357, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_358, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_359, [_hoisted_360, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111393,7 +111548,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[65] || (_cache[65] = function ($event) {
       return $options.closeOverissue();
     })
-  }, _hoisted_361)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_362, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_363, [_hoisted_364, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+  }, _hoisted_362)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_363, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_364, [_hoisted_365, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
     type: "text",
     "class": "form-control",
     id: "over_issue_remarks",
@@ -111403,7 +111558,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Reason for over-issue a seat"
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.overIssueData.reason]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_365, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.overIssueData.reason]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_366, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     "class": "btn btn-primary mx-1",
     onClick: _cache[67] || (_cache[67] = function ($event) {
       return $options.addOverIssueTicket($data.overIssueData);
@@ -111415,7 +111570,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[68] || (_cache[68] = function ($event) {
       return $options.closeOverissue();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Model Reschedule"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_366, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_367, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_368, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_369, [_hoisted_370, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Model Reschedule"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_367, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_368, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_369, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_370, [_hoisted_371, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111423,7 +111578,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[69] || (_cache[69] = function ($event) {
       return $options.closeReschedule();
     })
-  }, _hoisted_372)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_373, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_374, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_375, [_hoisted_376, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  }, _hoisted_373)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_374, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_375, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_376, [_hoisted_377, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     "class": "form-control",
     id: "reScheduleDepartureCity",
     onChange: _cache[70] || (_cache[70] = function ($event) {
@@ -111433,18 +111588,18 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     "onUpdate:modelValue": _cache[71] || (_cache[71] = function ($event) {
       return $data.rescheduleData.dataDepartureCity = $event;
     })
-  }, [_hoisted_377, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.cities, function (city, i) {
+  }, [_hoisted_378, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.cities, function (city, i) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
       value: city.id,
       key: i
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(city.name), 9
     /* TEXT, PROPS */
-    , _hoisted_378);
+    , _hoisted_379);
   }), 128
   /* KEYED_FRAGMENT */
   ))], 544
   /* HYDRATE_EVENTS, NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.rescheduleData.dataDepartureCity]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_379, [_hoisted_380, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.rescheduleData.dataDepartureCity]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_380, [_hoisted_381, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     "class": "form-control",
     id: "reScheduleDestinationCity",
     onChange: _cache[72] || (_cache[72] = function ($event) {
@@ -111453,18 +111608,18 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     "onUpdate:modelValue": _cache[73] || (_cache[73] = function ($event) {
       return $data.rescheduleData.rescheduleDestinationCity = $event;
     })
-  }, [_hoisted_381, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.reSpecificCities, function (city, i) {
+  }, [_hoisted_382, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.reSpecificCities, function (city, i) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
       value: city.id,
       key: i
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(city.name), 9
     /* TEXT, PROPS */
-    , _hoisted_382);
+    , _hoisted_383);
   }), 128
   /* KEYED_FRAGMENT */
   ))], 544
   /* HYDRATE_EVENTS, NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.rescheduleData.rescheduleDestinationCity]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_383, [_hoisted_384, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.rescheduleData.rescheduleDestinationCity]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_384, [_hoisted_385, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "date",
     min: $options.minDateFilter(),
     "class": "form-control",
@@ -111476,7 +111631,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, null, 40
   /* PROPS, HYDRATE_EVENTS */
-  , _hoisted_385), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.rescheduleData.rescheduleDate]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_386, [_hoisted_387, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  , _hoisted_386), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.rescheduleData.rescheduleDate]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_387, [_hoisted_388, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     "class": "form-control",
     id: "reScheduleName",
     onChange: _cache[76] || (_cache[76] = function ($event) {
@@ -111486,18 +111641,18 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     "onUpdate:modelValue": _cache[77] || (_cache[77] = function ($event) {
       return $data.rescheduleData.id = $event;
     })
-  }, [_hoisted_388, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.allReSchedules, function (schedule, i) {
+  }, [_hoisted_389, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.allReSchedules, function (schedule, i) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
       value: schedule.id,
       key: i
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.scheduleDropdown(schedule)), 9
     /* TEXT, PROPS */
-    , _hoisted_389);
+    , _hoisted_390);
   }), 128
   /* KEYED_FRAGMENT */
   ))], 544
   /* HYDRATE_EVENTS, NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.rescheduleData.id]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("                                :disabled=\"disabledOptionsReschedule.includes(schedule)\"")]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_390, [_hoisted_391, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.rescheduleData.id]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("                                :disabled=\"disabledOptionsReschedule.includes(schedule)\"")]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_391, [_hoisted_392, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     id: "rescheduleReason",
     "class": "form-control",
     "onUpdate:modelValue": _cache[78] || (_cache[78] = function ($event) {
@@ -111506,18 +111661,18 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Please Give me a Reason!!"
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.rescheduleData.reason]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Reschedule Seat Map"), $data.seatMapReschedule ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_392, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_393, [_hoisted_394, _hoisted_395, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_396, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_397, "Old Fare : Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.mainAllRescheduleData.totalFare), 1
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.rescheduleData.reason]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Reschedule Seat Map"), $data.seatMapReschedule ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_393, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_394, [_hoisted_395, _hoisted_396, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_397, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", _hoisted_398, "Old Fare : Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.mainAllRescheduleData.totalFare), 1
   /* TEXT */
-  )]), _hoisted_398, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_399, [_hoisted_400, _hoisted_401, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.mainAllRescheduleData.oldSeats), 1
+  )]), _hoisted_399, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_400, [_hoisted_401, _hoisted_402, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.mainAllRescheduleData.oldSeats), 1
   /* TEXT */
-  )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_402, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.reScheduleSeatMap.bus_class.seat_map, function (record, rowIndex) {
+  )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_403, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.reScheduleSeatMap.bus_class.seat_map, function (record, rowIndex) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
       "class": "d-flex justify-content-center seat-img p-0 m-0",
       key: rowIndex
     }, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(record, function (col, colIndex) {
       return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
         key: colIndex
-      }, [col.reserved ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_403, [($data.allowedSeats !== 0 ? $data.allowedSeats.includes(parseInt(col.seatNo)) : true) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
+      }, [col.reserved ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_404, [($data.allowedSeats !== 0 ? $data.allowedSeats.includes(parseInt(col.seatNo)) : true) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
         key: 0,
         "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["image-span d-block text-center text-white shadow", $options.getClassesReschedule(col)]),
         onClick: function onClick($event) {
@@ -111529,9 +111684,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         })
       }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(col.seatNo), 1
       /* TEXT */
-      ), _hoisted_405, col.type && col.type == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_406, _hoisted_408)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_409, _hoisted_411)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'over-issue' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_412, _hoisted_414)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'not_for_sale' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_415, _hoisted_417)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)], 14
+      ), _hoisted_406, col.type && col.type == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_407, _hoisted_409)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_410, _hoisted_412)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'over-issue' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_413, _hoisted_415)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), col.type && col.type == 'not_for_sale' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("small", _hoisted_416, _hoisted_418)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)], 14
       /* CLASS, STYLE, PROPS */
-      , _hoisted_404)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
+      , _hoisted_405)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", {
         key: 1,
         "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["image-span d-block text-center text-white shadow", $options.getClasses(col)]),
         title: $options.getTitle(col),
@@ -111541,17 +111696,17 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(col.seatNo), 1
       /* TEXT */
-      ), _hoisted_419, _hoisted_420], 10
+      ), _hoisted_420, _hoisted_421], 10
       /* CLASS, PROPS */
-      , _hoisted_418))])) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_421))]);
+      , _hoisted_419))])) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_422))]);
     }), 128
     /* KEYED_FRAGMENT */
     ))]);
   }), 128
   /* KEYED_FRAGMENT */
-  ))]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_422, [_hoisted_423, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_424, [_hoisted_425, _hoisted_426, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)((_$data$alreadyBookedS = $data.alreadyBookedSeat.join(', ')) !== null && _$data$alreadyBookedS !== void 0 ? _$data$alreadyBookedS : "Not Selected Yet"), 1
+  ))]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_423, [_hoisted_424, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_425, [_hoisted_426, _hoisted_427, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)((_$data$alreadyBookedS = $data.alreadyBookedSeat.join(', ')) !== null && _$data$alreadyBookedS !== void 0 ? _$data$alreadyBookedS : "Not Selected Yet"), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_427, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_428, [_hoisted_429, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_430, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_428, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_429, [_hoisted_430, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_431, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     name: "overIssueReschedule",
     type: "checkbox",
     value: "1",
@@ -111559,7 +111714,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[79] || (_cache[79] = function ($event) {
       return $options.getApprovalOverIssueSeat($event);
     })
-  }), _hoisted_431])]), _hoisted_432, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_433, [_hoisted_434, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_435, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  }), _hoisted_432])]), _hoisted_433, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_434, [_hoisted_435, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_436, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     name: "overIssueRescheduleAdvance",
     type: "checkbox",
     value: "1",
@@ -111567,13 +111722,13 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[80] || (_cache[80] = function ($event) {
       return $options.changeTypeReschedule($event);
     })
-  }), _hoisted_436])]), _hoisted_437, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_438, [_hoisted_439, $options.rescheduleSelectionComplete ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, {
+  }), _hoisted_437])]), _hoisted_438, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_439, [_hoisted_440, $options.rescheduleSelectionComplete ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, {
     key: 0
-  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_440, [_hoisted_441, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleOriginalPaidFare)), 1
+  }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_441, [_hoisted_442, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleOriginalPaidFare)), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_442, [_hoisted_443, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleNewSeatFare)), 1
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_443, [_hoisted_444, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleNewSeatFare)), 1
   /* TEXT */
-  )]), $options.rescheduleMaximumRefund > 0 ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_444, [_hoisted_445, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  )]), $options.rescheduleMaximumRefund > 0 ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_445, [_hoisted_446, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     id: "rescheduleRefundAmount",
     "onUpdate:modelValue": _cache[81] || (_cache[81] = function ($event) {
       return $data.rescheduleRefundAmount = $event;
@@ -111586,21 +111741,21 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: 'Maximum Rs ' + $options.formatRescheduleAmount($options.rescheduleMaximumRefund)
   }, null, 8
   /* PROPS */
-  , _hoisted_446), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.rescheduleRefundAmount, void 0, {
+  , _hoisted_447), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.rescheduleRefundAmount, void 0, {
     number: true
-  }]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", _hoisted_447, " Maximum refundable amount: Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleMaximumRefund)), 1
+  }]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", _hoisted_448, " Maximum refundable amount: Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleMaximumRefund)), 1
   /* TEXT */
-  )])) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_448, [_hoisted_449, $options.rescheduleNewSeatFare > $options.rescheduleOriginalPaidFare ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_450, " The selected seats cost Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleNewSeatFare - $options.rescheduleOriginalPaidFare)) + " more than the original paid fare. This difference is adjusted in the ticket discount, so no refund amount can be entered. ", 1
+  )])) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_449, [_hoisted_450, $options.rescheduleNewSeatFare > $options.rescheduleOriginalPaidFare ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_451, " The selected seats cost Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleNewSeatFare - $options.rescheduleOriginalPaidFare)) + " more than the original paid fare. This difference is adjusted in the ticket discount, so no refund amount can be entered. ", 1
   /* TEXT */
-  )) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_451, " The selected seats have the same fare as the original paid fare, so there is no refundable difference. "))])), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_452, [_hoisted_453, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", {
+  )) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_452, " The selected seats have the same fare as the original paid fare, so there is no refundable difference. "))])), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_453, [_hoisted_454, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", {
     "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)($options.rescheduleFareAdjustment < 0 ? 'text-danger' : 'text-success')
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.rescheduleFareAdjustment > 0 ? '+' : '') + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.rescheduleFareAdjustment)), 3
   /* TEXT, CLASS */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_454, [_hoisted_455, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.reschedulePreservedTotal)), 1
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_455, [_hoisted_456, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, "Rs " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.formatRescheduleAmount($options.reschedulePreservedTotal)), 1
   /* TEXT */
   )])], 64
   /* STABLE_FRAGMENT */
-  )) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_456, [$data.alreadyBookedSeat.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, {
+  )) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_457, [$data.alreadyBookedSeat.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, {
     key: 0
   }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Select " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.rescheduleSeatsRemaining) + " more replacement seat" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.rescheduleSeatsRemaining === 1 ? '' : 's') + " to calculate the final fare and refund. ", 1
   /* TEXT */
@@ -111610,7 +111765,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     key: 1
   }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" Select the replacement seats to calculate the fare adjustment. ")], 64
   /* STABLE_FRAGMENT */
-  ))]))])])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_457, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ))]))])])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_458, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     "class": "btn btn-primary",
     onClick: _cache[82] || (_cache[82] = function ($event) {
       return $options.rescheduleSeats();
@@ -111618,14 +111773,14 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     disabled: $data.loadingRescheduleButton
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.loadingRescheduleButton ? 'Loading....' : 'Reschedule Seats'), 9
   /* TEXT, PROPS */
-  , _hoisted_458), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_459), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-secondary",
     "data-dismiss": "modal",
     onClick: _cache[83] || (_cache[83] = function ($event) {
       return $options.closeReschedule();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model  "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_459, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_460, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_461, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_462, [_hoisted_463, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model  "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_460, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_461, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_462, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_463, [_hoisted_464, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111633,7 +111788,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[84] || (_cache[84] = function ($event) {
       return $options.closeModal();
     })
-  }, _hoisted_465)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_466, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_467, [_hoisted_468, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+  }, _hoisted_466)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_467, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_468, [_hoisted_469, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
     type: "text",
     "class": "form-control",
     id: "dropSheduleRemarks",
@@ -111643,7 +111798,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Reason for drop schedule"
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dropScheduleFormData.reason]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_469, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dropScheduleFormData.reason]])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_470, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-primary",
     onClick: _cache[86] || (_cache[86] = function ($event) {
@@ -111652,14 +111807,14 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     disabled: $data.dropScheduleButton
   }, " Drop Schedule ", 8
   /* PROPS */
-  , _hoisted_470), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_471), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-secondary",
     "data-dismiss": "modal",
     onClick: _cache[87] || (_cache[87] = function ($event) {
       return $options.closeModal();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model Cancel "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_471, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_472, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_473, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_474, [_hoisted_475, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model Cancel "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_472, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_473, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_474, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_475, [_hoisted_476, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111667,15 +111822,15 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[88] || (_cache[88] = function ($event) {
       return $options.closeCancel();
     })
-  }, _hoisted_477)]), $data.cancelData.dataType == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_478, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_479, [_hoisted_480, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  }, _hoisted_478)]), $data.cancelData.dataType == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_479, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_480, [_hoisted_481, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     id: "cancel_percentage",
     "class": "form-control",
     "onUpdate:modelValue": _cache[89] || (_cache[89] = function ($event) {
       return $data.cancelData.percentage = $event;
     })
-  }, _hoisted_583, 512
+  }, _hoisted_584, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.cancelData.percentage]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_584, [_hoisted_585, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.cancelData.percentage]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_585, [_hoisted_586, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
     type: "text",
     "class": "form-control",
     id: "caceling_remakrs",
@@ -111685,7 +111840,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Reason for canceling a seat"
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.cancelData.reason]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.cancelData.dataType == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_586, " Are you sure you want to cancel ticket ? ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_587, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.cancelData.reason]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.cancelData.dataType == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_587, " Are you sure you want to cancel ticket ? ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_588, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-primary",
     disabled: $data.cancelLoading,
@@ -111694,14 +111849,14 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.getSchedule ? "Loading..." : 'Cancel Ticket'), 9
   /* TEXT, PROPS */
-  , _hoisted_588), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_589), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-secondary",
     "data-dismiss": "modal",
     onClick: _cache[92] || (_cache[92] = function ($event) {
       return $options.closeCancel();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_589, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_590, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_591, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_592, [_hoisted_593, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_590, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_591, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_592, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_593, [_hoisted_594, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111709,17 +111864,17 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[93] || (_cache[93] = function ($event) {
       return $options.closeCancel();
     })
-  }, _hoisted_595)]), $data.cancelData.dataType == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_596, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_597, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_598, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Percentage " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.cancelData.dataType), 1
+  }, _hoisted_596)]), $data.cancelData.dataType == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_597, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_598, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", _hoisted_599, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Percentage " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.cancelData.dataType), 1
   /* TEXT */
-  ), _hoisted_599]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  ), _hoisted_600]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     id: "cancel_percentage",
     "class": "form-control",
     "onUpdate:modelValue": _cache[94] || (_cache[94] = function ($event) {
       return $data.cancelData.percentage = $event;
     })
-  }, _hoisted_702, 512
+  }, _hoisted_703, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.cancelData.percentage]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_703, [_hoisted_704, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.cancelData.percentage]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_704, [_hoisted_705, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
     type: "text",
     "class": "form-control",
     id: "caceling_remakrs",
@@ -111729,7 +111884,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Reason for canceling a seat"
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.cancelData.reason]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.cancelData.dataType == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_705, " Are you sure you want to cancel ticket ? ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_706, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.cancelData.reason]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.cancelData.dataType == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_706, " Are you sure you want to cancel ticket ? ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_707, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-primary",
     disabled: $data.cancelLoading,
@@ -111738,14 +111893,14 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.getSchedule ? "Loading..." : 'Cancel Ticket'), 9
   /* TEXT, PROPS */
-  , _hoisted_707), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_708), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-secondary",
     "data-dismiss": "modal",
     onClick: _cache[97] || (_cache[97] = function ($event) {
       return $options.closeRefundCancel();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model Cancel All ticket"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_708, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_709, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_710, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_711, [_hoisted_712, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model Cancel All ticket"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_709, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_710, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_711, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_712, [_hoisted_713, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111753,15 +111908,15 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[98] || (_cache[98] = function ($event) {
       return $options.closeModal();
     })
-  }, _hoisted_714)]), $data.cancelAllData.cancelAllSeatType[0] == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_715, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_716, [_hoisted_717, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  }, _hoisted_715)]), $data.cancelAllData.cancelAllSeatType[0] == 'booked' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_716, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_717, [_hoisted_718, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     id: "cancel_percentage",
     "class": "form-control",
     "onUpdate:modelValue": _cache[99] || (_cache[99] = function ($event) {
       return $data.cancelAllData.percentage = $event;
     })
-  }, _hoisted_820, 512
+  }, _hoisted_821, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.cancelAllData.percentage]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_821, [_hoisted_822, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.cancelAllData.percentage]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_822, [_hoisted_823, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
     type: "text",
     "class": "form-control",
     id: "",
@@ -111771,7 +111926,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     placeholder: "Reason for canceling a seat"
   }, null, 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.cancelAllData.reason]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.cancelAllData.cancelAllSeatType[0] == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_823, " Are you sure you want to cancel all ticket ? ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_824, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.cancelAllData.reason]])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.cancelAllData.cancelAllSeatType[0] == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_824, " Are you sure you want to cancel all ticket ? ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_825, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-primary",
     disabled: $data.cancelLoading,
@@ -111780,14 +111935,14 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.getSchedule ? "Loading..." : 'Cancel Ticket'), 9
   /* TEXT, PROPS */
-  , _hoisted_825), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_826), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-secondary",
     "data-dismiss": "modal",
     onClick: _cache[102] || (_cache[102] = function ($event) {
       return $options.closeModal();
     })
-  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Modal for details"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_826, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_827, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_828, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_829, [_hoisted_830, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  }, " Close ")])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Modal for details"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_827, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_828, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_829, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_830, [_hoisted_831, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111795,7 +111950,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[103] || (_cache[103] = function ($event) {
       return $options.closeModal();
     })
-  }, _hoisted_832)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_833, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("loop for number of seats"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_834, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_835, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_836, [this.allRescheduleButton && _ctx.checkForSubmenuButtons('reschedule-seats') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+  }, _hoisted_833)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_834, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("loop for number of seats"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_835, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_836, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_837, [this.allRescheduleButton && _ctx.checkForSubmenuButtons('reschedule-seats') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
     key: 0,
     type: "button",
     "class": "shadow-style btn btn-primary ml-2",
@@ -111818,35 +111973,35 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       $options.cancelAllModal();
     }),
     "class": "btn btn-danger ml-2"
-  }, " Cancel All Ticket ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_837, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_838, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.selectedSeatDataBackEnd, function (singleItems, i) {
-    return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_839, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(singleItems, function (innerItem, key, j) {
-      return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_840, [key == 0 ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_841, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_842, [_hoisted_843, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_844, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.seat_no), 1
+  }, " Cancel All Ticket ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_838, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_839, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.selectedSeatDataBackEnd, function (singleItems, i) {
+    return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_840, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(singleItems, function (innerItem, key, j) {
+      return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_841, [key == 0 ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_842, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_843, [_hoisted_844, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_845, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.seat_no), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_845, [_hoisted_846, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", _hoisted_847, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.added_name.name), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_846, [_hoisted_847, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h6", _hoisted_848, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.added_name.name), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_848, [_hoisted_849, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_850, [innerItem.is_partial == 1 ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_851, "Partial - ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.type), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_849, [_hoisted_850, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("h4", _hoisted_851, [innerItem.is_partial == 1 ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_852, "Partial - ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.type), 1
       /* TEXT */
-      )])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_852, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_853, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_854, [_hoisted_855, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_856, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.date), 1
+      )])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_853, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_854, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_855, [_hoisted_856, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_857, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.date), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_857, [_hoisted_858, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_859, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.bus_class.name), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_858, [_hoisted_859, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_860, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.bus_class.name), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_860, [_hoisted_861, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_862, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.schedule.name), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_861, [_hoisted_862, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_863, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.schedule.name), 1
       /* TEXT */
-      )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_863, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_864, [_hoisted_865, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_866, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.customer.name), 1
+      )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_864, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_865, [_hoisted_866, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_867, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.customer.name), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_867, [_hoisted_868, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_869, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.auth_terminal.other_terminal_passenger_detail == 1 || innerItem.terminal_id == _this.auth_terminal.id ? $options.cnicFormat(innerItem.customer.cnic) : "---"), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_868, [_hoisted_869, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_870, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.auth_terminal.other_terminal_passenger_detail == 1 || innerItem.terminal_id == _this.auth_terminal.id ? $options.cnicFormat(innerItem.customer.cnic) : "---"), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_870, [_hoisted_871, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_872, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.auth_terminal.other_terminal_passenger_detail == 1 || innerItem.terminal_id == _this.auth_terminal.id ? $options.phoneFormat(innerItem.customer.contact) : "---"), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_871, [_hoisted_872, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_873, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.auth_terminal.other_terminal_passenger_detail == 1 || innerItem.terminal_id == _this.auth_terminal.id ? $options.phoneFormat(innerItem.customer.contact) : "---"), 1
       /* TEXT */
-      )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_873, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_874, [_hoisted_875, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_876, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.bookingDate), 1
+      )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_874, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_875, [_hoisted_876, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_877, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.bookingDate), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_877, [_hoisted_878, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_879, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.departure_city.name), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_878, [_hoisted_879, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_880, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.departure_city.name), 1
       /* TEXT */
-      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_880, [_hoisted_881, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_882, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.destination_city.name), 1
+      )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_881, [_hoisted_882, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_883, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.destination_city.name), 1
       /* TEXT */
-      )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_883, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_884, [_hoisted_885, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_886, "T" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.id) + "@" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.invoice_id), 1
+      )])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_884, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_885, [_hoisted_886, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_887, "T" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.id) + "@" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(innerItem.invoice_id), 1
       /* TEXT */
-      )])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Buttons"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_887, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_888, [innerItem.type == 'booked' && _ctx.checkForSubmenuButtons('duplicate-ticket') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      )])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Buttons"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_888, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_889, [innerItem.type == 'booked' && _ctx.checkForSubmenuButtons('duplicate-ticket') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 0,
         type: "button",
         "class": "btn btn-secondary text-dark",
@@ -111855,7 +112010,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, "Duplicate Ticket ", 8
       /* PROPS */
-      , _hoisted_889)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('resend-sms') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      , _hoisted_890)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('resend-sms') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 1,
         type: "button",
         onClick: function onClick($event) {
@@ -111864,7 +112019,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         "class": "btn btn-success ml-2"
       }, "Resend SMS ", 8
       /* PROPS */
-      , _hoisted_890)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('add-elt') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      , _hoisted_891)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('add-elt') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 2,
         type: "button",
         "class": "btn btn-info ml-2",
@@ -111873,7 +112028,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, " Add ELT ", 8
       /* PROPS */
-      , _hoisted_891)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('reschedule-seats') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      , _hoisted_892)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('reschedule-seats') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 3,
         type: "button",
         "class": "btn btn-primary ml-2",
@@ -111884,7 +112039,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, "Reschedule ", 8
       /* PROPS */
-      , _hoisted_892)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('overissue-seat') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      , _hoisted_893)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('overissue-seat') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 4,
         type: "button",
         "class": "btn btn-warning ml-2",
@@ -111894,7 +112049,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, " Over Issue ", 8
       /* PROPS */
-      , _hoisted_893)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('cancel-ticket') && innerItem.type == 'booked' || _ctx.checkForSubmenuButtons('reserved-cancel') && innerItem.type == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      , _hoisted_894)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('cancel-ticket') && innerItem.type == 'booked' || _ctx.checkForSubmenuButtons('reserved-cancel') && innerItem.type == 'advance booking' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 5,
         type: "button",
         "class": "btn btn-danger ml-2",
@@ -111904,7 +112059,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, " Cancel Ticket ", 8
       /* PROPS */
-      , _hoisted_894)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.checkForSubmenu('jazz-cash-refund') && innerItem.type === 'booked' && Number(innerItem.terminal_id) == 14 && innerItem.transaction_id != null ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      , _hoisted_895)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.checkForSubmenu('jazz-cash-refund') && innerItem.type === 'booked' && Number(innerItem.terminal_id) == 14 && innerItem.transaction_id != null ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 6,
         type: "button",
         "class": "btn btn-danger ml-2",
@@ -111914,13 +112069,13 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         }
       }, " Cancel & Refund Ticket ", 8
       /* PROPS */
-      , _hoisted_895)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])]);
+      , _hoisted_896)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])])]);
     }), 256
     /* UNKEYED_FRAGMENT */
     ))]);
   }), 256
   /* UNKEYED_FRAGMENT */
-  ))])])])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_896, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_897, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_898, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_899, [_hoisted_900, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ))])])])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_897, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_898, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_899, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_900, [_hoisted_901, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "close",
     "data-dismiss": "modal",
@@ -111928,36 +112083,36 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     onClick: _cache[107] || (_cache[107] = function ($event) {
       return $options.closeModal();
     })
-  }, _hoisted_902)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_903, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("loop for number of seats"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_904, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_905, [_hoisted_906, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.currentBusClassName), 1
+  }, _hoisted_903)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_904, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("loop for number of seats"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_905, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_906, [_hoisted_907, (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.currentBusClassName), 1
   /* TEXT */
-  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_907, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_908, [_hoisted_909, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+  )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_908, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_909, [_hoisted_910, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
     "class": "form-control",
     "onUpdate:modelValue": _cache[108] || (_cache[108] = function ($event) {
       return $data.busClassData.bus_class = $event;
     })
-  }, [_hoisted_910, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.bus_classes, function (bus_class, i) {
+  }, [_hoisted_911, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.bus_classes, function (bus_class, i) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
       key: i,
       value: bus_class.id
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(bus_class.name), 9
     /* TEXT, PROPS */
-    , _hoisted_911);
+    , _hoisted_912);
   }), 128
   /* KEYED_FRAGMENT */
   ))], 512
   /* NEED_PATCH */
-  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.busClassData.bus_class]])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_912, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.busClassData.bus_class]])])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_913, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     type: "button",
     "class": "btn btn-primary",
     onClick: _cache[109] || (_cache[109] = function ($event) {
       return $options.updateBusClass();
     }),
     disabled: $data.busClassUpdating || String($data.busClassData.bus_class) === String($data.currentBusClassId)
-  }, [$data.busClassUpdating ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_914)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.busClassUpdating ? 'Updating...' : 'Update'), 1
+  }, [$data.busClassUpdating ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_915)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(" " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.busClassUpdating ? 'Updating...' : 'Update'), 1
   /* TEXT */
   )], 8
   /* PROPS */
-  , _hoisted_913)])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Close Schedule "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_Add, {
+  , _hoisted_914)])])])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Close Schedule "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_Add, {
     heading: "Close Schedule",
     errors: this.validationErrors,
     success: $data.success,
@@ -111974,7 +112129,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         disabled: $data.loading
       }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.loading ? 'Loading...' : 'Update Schedule'), 9
       /* TEXT, PROPS */
-      , _hoisted_938)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+      , _hoisted_939)) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
         key: 1,
         type: "button",
         "class": "btn btn-primary",
@@ -111984,10 +112139,10 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         disabled: $data.loading
       }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.loading ? 'Loading...' : 'Close Booking'), 9
       /* TEXT, PROPS */
-      , _hoisted_939))];
+      , _hoisted_940))];
     }),
     "default": (0,vue__WEBPACK_IMPORTED_MODULE_0__.withCtx)(function () {
-      return [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_915, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_916, [_hoisted_917, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+      return [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_916, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_917, [_hoisted_918, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
         type: "text",
         "class": "form-control",
         placeholder: "N/A",
@@ -111997,7 +112152,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         })
       }, null, 512
       /* NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dataForClose.schedule_detail]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_918, [_hoisted_919, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dataForClose.schedule_detail]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_919, [_hoisted_920, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
         type: "text",
         "class": "form-control",
         placeholder: "N/A",
@@ -112007,7 +112162,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         })
       }, null, 512
       /* NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dataForClose.route_name]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_920, [_hoisted_921, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dataForClose.route_name]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_921, [_hoisted_922, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
         type: "date",
         "class": "form-control",
         placeholder: "Enter Bus Name",
@@ -112017,41 +112172,41 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         })
       }, null, 512
       /* NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dataForClose.date]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_922, [_hoisted_923, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelText, $data.dataForClose.date]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_923, [_hoisted_924, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
         "class": "form-control rounded-0",
         id: "assignBus",
         "onUpdate:modelValue": _cache[113] || (_cache[113] = function ($event) {
           return $data.dataForClose.bus = $event;
         })
-      }, [_hoisted_924, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.buses, function (bus, i) {
+      }, [_hoisted_925, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.buses, function (bus, i) {
         return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
           key: i,
           value: bus.id
         }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(bus.bus_number), 9
         /* TEXT, PROPS */
-        , _hoisted_925);
+        , _hoisted_926);
       }), 128
       /* KEYED_FRAGMENT */
       ))], 512
       /* NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.bus]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_926, [_hoisted_927, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.bus]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_927, [_hoisted_928, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
         "class": "form-control rounded-0",
         id: "assignTerminal",
         "onUpdate:modelValue": _cache[114] || (_cache[114] = function ($event) {
           return $data.dataForClose.terminal_id = $event;
         })
-      }, [_hoisted_928, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.closingTerminals, function (terminal, i) {
+      }, [_hoisted_929, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.closingTerminals, function (terminal, i) {
         return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
           key: i,
           value: terminal.id
         }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(terminal.name), 9
         /* TEXT, PROPS */
-        , _hoisted_929);
+        , _hoisted_930);
       }), 128
       /* KEYED_FRAGMENT */
       ))], 512
       /* NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.terminal_id]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_930, [_hoisted_931, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.terminal_id]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_931, [_hoisted_932, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
         "class": "form-control rounded-0",
         id: "assignDriver",
         "onUpdate:modelValue": _cache[115] || (_cache[115] = function ($event) {
@@ -112064,12 +112219,12 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
           value: driver.id
         }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(driver.name), 9
         /* TEXT, PROPS */
-        , _hoisted_932);
+        , _hoisted_933);
       }), 128
       /* KEYED_FRAGMENT */
       ))], 512
       /* NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.drivers]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_933, [_hoisted_934, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.drivers]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_934, [_hoisted_935, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("select", {
         "class": "form-control rounded-0",
         id: "assignHost",
         "onUpdate:modelValue": _cache[116] || (_cache[116] = function ($event) {
@@ -112082,12 +112237,12 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
           value: host.user_id
         }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(host.name), 9
         /* TEXT, PROPS */
-        , _hoisted_935);
+        , _hoisted_936);
       }), 128
       /* KEYED_FRAGMENT */
       ))], 512
       /* NEED_PATCH */
-      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.hosts]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_936, [_hoisted_937, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
+      ), [[vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.dataForClose.hosts]])]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_937, [_hoisted_938, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("textarea", {
         "class": "form-control",
         placeholder: "Enter Description",
         id: "location",
@@ -112122,39 +112277,39 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     value: this.$store.state.token
   }, null, 8
   /* PROPS */
-  , _hoisted_941), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_942), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "destination_city_id",
     value: this.addForm.destinationCity
   }, null, 8
   /* PROPS */
-  , _hoisted_942), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_943), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "departure_city_id",
     value: this.addForm.departureCity
   }, null, 8
   /* PROPS */
-  , _hoisted_943), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_944), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "date",
     value: this.addForm.date
   }, null, 8
   /* PROPS */
-  , _hoisted_944), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_945), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "schedule_id",
     value: this.addForm.schedule
   }, null, 8
   /* PROPS */
-  , _hoisted_945), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_946), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "departure_time",
     value: this.addForm.departure_time
   }, null, 8
   /* PROPS */
-  , _hoisted_946)], 8
+  , _hoisted_947)], 8
   /* PROPS */
-  , _hoisted_940), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Print Terminal Invoice"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
+  , _hoisted_941), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Print Terminal Invoice"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
     action: _ctx.$store.state.api_url + 'api/web/v1/print/pdf/terminal/invoice',
     method: "POST",
     ref: "refTerminalInvoice",
@@ -112165,45 +112320,45 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     value: this.$store.state.token
   }, null, 8
   /* PROPS */
-  , _hoisted_948), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_949), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "destination_city_id",
     value: this.addForm.destinationCity
   }, null, 8
   /* PROPS */
-  , _hoisted_949), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_950), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "departure_city_id",
     value: this.addForm.departureCity
   }, null, 8
   /* PROPS */
-  , _hoisted_950), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_951), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "date",
     value: this.addForm.date
   }, null, 8
   /* PROPS */
-  , _hoisted_951), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_952), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "schedule_id",
     value: this.addForm.schedule
   }, null, 8
   /* PROPS */
-  , _hoisted_952), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_953), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "terminal_id",
     value: this.addForm.terminalId
   }, null, 8
   /* PROPS */
-  , _hoisted_953), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_954), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "departure_time",
     value: this.addForm.departure_time
   }, null, 8
   /* PROPS */
-  , _hoisted_954)], 8
+  , _hoisted_955)], 8
   /* PROPS */
-  , _hoisted_947), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Print Bus Invoice "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
+  , _hoisted_948), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("Print Bus Invoice "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
     action: _ctx.$store.state.api_url + 'api/web/v1/print/pdf/bus/invoice',
     method: "POST",
     ref: "refBusInvoice",
@@ -112214,39 +112369,39 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     value: this.$store.state.token
   }, null, 8
   /* PROPS */
-  , _hoisted_956), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_957), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "destination_city_id",
     value: this.addForm.destinationCity
   }, null, 8
   /* PROPS */
-  , _hoisted_957), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_958), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "departure_city_id",
     value: this.addForm.departureCity
   }, null, 8
   /* PROPS */
-  , _hoisted_958), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_959), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "date",
     value: this.addForm.date
   }, null, 8
   /* PROPS */
-  , _hoisted_959), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_960), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "schedule_id",
     value: this.addForm.schedule
   }, null, 8
   /* PROPS */
-  , _hoisted_960), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_961), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "departure_time",
     value: this.addForm.departure_time
   }, null, 8
   /* PROPS */
-  , _hoisted_961)], 8
+  , _hoisted_962)], 8
   /* PROPS */
-  , _hoisted_955), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        print Customer Ticket Print"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
+  , _hoisted_956), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        print Customer Ticket Print"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
     action: _ctx.$store.state.api_url + 'api/web/v1/print/pdf/customer/ticket',
     method: "POST",
     ref: "refTicket",
@@ -112257,15 +112412,15 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     value: this.$store.state.token
   }, null, 8
   /* PROPS */
-  , _hoisted_963), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_964), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "ticket_ids",
     value: this.ticketsIds
   }, null, 8
   /* PROPS */
-  , _hoisted_964), _hoisted_965], 8
+  , _hoisted_965), _hoisted_966], 8
   /* PROPS */
-  , _hoisted_962), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        print Customer Duplicate Ticket Print"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
+  , _hoisted_963), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        print Customer Duplicate Ticket Print"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
     action: _ctx.$store.state.api_url + 'api/web/v1/print/pdf/customer/ticket',
     method: "POST",
     ref: "refDuplicateTicket",
@@ -112276,15 +112431,15 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     value: this.$store.state.token
   }, null, 8
   /* PROPS */
-  , _hoisted_967), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_968), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "ticket_id",
     value: this.ticketsId
   }, null, 8
   /* PROPS */
-  , _hoisted_968), _hoisted_969], 8
+  , _hoisted_969), _hoisted_970], 8
   /* PROPS */
-  , _hoisted_966), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        print Customer Duplicate All Ticket Print"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
+  , _hoisted_967), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        print Customer Duplicate All Ticket Print"), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
     action: _ctx.$store.state.api_url + 'api/web/v1/print/pdf/customer/ticket',
     method: "POST",
     ref: "refDuplicateAllTicket",
@@ -112295,15 +112450,15 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     value: this.$store.state.token
   }, null, 8
   /* PROPS */
-  , _hoisted_971), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_972), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "ticket_ids",
     value: this.duplicateAllTicket
   }, null, 8
   /* PROPS */
-  , _hoisted_972), _hoisted_973], 8
+  , _hoisted_973), _hoisted_974], 8
   /* PROPS */
-  , _hoisted_970), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        Elt Customer PDF Form  "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
+  , _hoisted_971), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("        Elt Customer PDF Form  "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("form", {
     action: _ctx.$store.state.api_url + 'api/web/v1/print/pdf/customer/elt',
     method: "POST",
     ref: "refElt",
@@ -112314,15 +112469,15 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     value: this.$store.state.token
   }, null, 8
   /* PROPS */
-  , _hoisted_975), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
+  , _hoisted_976), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     type: "hidden",
     name: "elt_ids",
     value: this.eltIds
   }, null, 8
   /* PROPS */
-  , _hoisted_976)], 8
+  , _hoisted_977)], 8
   /* PROPS */
-  , _hoisted_974), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_TicketActivityModal, {
+  , _hoisted_975), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_TicketActivityModal, {
     ref: "ticketActivity"
   }, null, 512
   /* NEED_PATCH */

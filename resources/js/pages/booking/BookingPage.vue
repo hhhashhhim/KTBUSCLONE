@@ -244,7 +244,8 @@
                                                 <div class="form-group mb-0">
                                                     <label for="Terminals" class="mb-0"> Terminal ID</label>
                                                     <select class="form-control" id="Terminals"
-                                                        @change="fetchScheduleData();" v-model="addForm.terminalId">
+                                                        @change="changeBookingTerminal" v-model="addForm.terminalId"
+                                                        :disabled="bookingLoading">
                                                         <option value="0">Select Terminal</option>
                                                         <option v-for="(terminal, i) in terminals" :value="terminal.id"
                                                             :key="i">{{ changeToUpperCase(terminal.city.name) }} -
@@ -2157,6 +2158,8 @@ export default {
             editAble: true,
             editAbleELT: true,
             getSchedule: false,
+            scheduleListRequest: 0,
+            seatMapRequest: 0,
             showBookingDiv: false,
             showReBookingDiv: false,
             cancelLoading: false,
@@ -3251,7 +3254,12 @@ export default {
             }
         },
 
-        async fetchSpecificSchedules() {
+        async changeBookingTerminal() {
+            // Refresh the terminal's departure list, keeping the same dated trip only if visible.
+            return this.fetchSpecificSchedules(this.addForm.id);
+        },
+
+        async fetchSpecificSchedules(preserveDetailId = null) {
 
             if (this.checkForSubmenuButtons('previous-date')) {
 
@@ -3302,12 +3310,28 @@ export default {
             // Continue normal schedule fetch
             // =============================
 
+            const requestId = ++this.scheduleListRequest;
+            ++this.seatMapRequest; // Ignore responses for the previous terminal/trip.
+            this.resetArrays();
+            this.addForm.totalFare = 0;
+            this.addForm.totalAmount = 0;
+            this.addForm.discount = '';
+            this.terminalDiscount = 'N/A';
+            this.appliedDiscount = 'N/A';
+            this.appliedSurcharge = 'N/A';
+            this.allowedSeats = 0;
             this.getSchedule = true;
             this.showBookingDiv = false;
             this.allSchedules = [];
             this.addForm.id = 0;
             this.addForm.schedule = 0;
             this.addForm.departure_time = '';
+
+            if (!this.addForm.date || !Number(this.addForm.departureCity) || !Number(this.addForm.destinationCity)) {
+                this.getSchedule = false;
+                this.loading = false;
+                return;
+            }
 
             const data = {
                 departure_city_id: this.addForm.departureCity,
@@ -3317,19 +3341,28 @@ export default {
             };
 
             const resFetchSchedule = await this.callApi("post", "booking/fetchSchedule", data);
+            if (requestId !== this.scheduleListRequest) return;
 
             if (resFetchSchedule.status == 200) {
                 if (resFetchSchedule.data && resFetchSchedule.data.length != 0) {
                     this.getSchedule = false;
                     this.allSchedules = resFetchSchedule.data;
-                    $('#scheduleName').select2();
+                    const retained = Object.values(this.allSchedules).find(item => Number(item.id) === Number(preserveDetailId));
+                    if (retained) {
+                        this.addForm.id = retained.id;
+                        this.setScheduleValue({ target: { value: retained.id } });
+                    }
+                    await this.$nextTick();
+                    if (requestId !== this.scheduleListRequest) return;
+                    $('#scheduleName').select2().val(this.addForm.id).trigger('change.select2');
                 } else {
                     this.addForm.schedule = 0;
                     this.showBookingDiv = false;
                 }
             }
 
-            this.fetchScheduleData();
+            this.getSchedule = false;
+            return this.fetchScheduleData();
         },
 
 
@@ -3341,6 +3374,7 @@ export default {
                 departure_city_id: parseInt(this.rescheduleData.dataDepartureCity),
                 destination_city_id: this.rescheduleData.rescheduleDestinationCity,
                 date: this.rescheduleData.rescheduleDate,
+                terminal: this.addForm.terminalId,
             }
             const resFetchSchedule = await this.callApi("post", "booking/fetchSchedule", data);
             if (resFetchSchedule.status == 200) {
@@ -3658,6 +3692,9 @@ export default {
             }
         },
         async fetchScheduleData() {
+            const requestId = ++this.seatMapRequest;
+            const terminalId = this.addForm.terminalId;
+            const isCurrent = () => requestId === this.seatMapRequest && String(terminalId) === String(this.addForm.terminalId);
             if (this.addForm.terminalId == 0 && this.$store.state.user.terminal_id == null) {
                 return swal({
                     title: "Required!",
@@ -3710,6 +3747,7 @@ export default {
                     dropTerminal: this.addForm.terminalId,
                     departure_time: this.addForm.departure_time,
                 });
+                if (!isCurrent()) return;
                 if (resSelected.status != 200) {
                     this.loading = false;
                     this.showBookingDiv = false;
@@ -3773,8 +3811,9 @@ export default {
                 this.addForm.totalAmount = 0;
                 this.addForm.discount = '';
                 const terminalSeats = await this.callApi("post", "booking/terminal/seats", {
-                    terminal_id: this.$store.state.user.terminal_id,
+                    terminal_id: terminalId,
                 });
+                if (!isCurrent()) return;
                 const restDiscount = await this.callApi("post", "booking/schedule/terminal/discount/fetch", {
                     id: this.addForm.schedule,
                     date: this.addForm.date,
@@ -3782,15 +3821,19 @@ export default {
                     destinationCity: this.addForm.destinationCity,
                     dropTerminal: this.addForm.terminalId,
                 });
+                if (!isCurrent()) return;
                 const resFetchDiscountSurcharge = await this.callApi("post", "booking/discount/surcharge/fetch", {
                     schedule_id: this.addForm.schedule,
+                    dropTerminal: terminalId,
                 });
+                if (!isCurrent()) return;
                 const responseEltDetails = await this.callApi("post", "booking/booked/seats/elt/detail", {
                     id: this.addForm.schedule,
                     date: this.addForm.date,
                     departureCity: this.addForm.departureCity,
                     destinationCity: this.addForm.destinationCity,
                 });
+                if (!isCurrent()) return;
 
                 const resFetchOverIssueSeat = await this.callApi("post", "booking/fetch/over/issue/seat", {
                     id: this.addForm.schedule,
@@ -3798,6 +3841,7 @@ export default {
                     departureCity: this.addForm.departureCity,
                     destinationCity: this.addForm.destinationCity,
                 });
+                if (!isCurrent()) return;
                 if (resFetchOverIssueSeat.status == 200) {
                     this.overIssueSeatsRevert = resFetchOverIssueSeat.data
                     if (resFetchOverIssueSeat.data.length == 0) {
@@ -3859,6 +3903,9 @@ export default {
 
                     }
                 }
+                this.getSchedule = false;
+            } else {
+                this.loading = false;
                 this.getSchedule = false;
             }
         },
@@ -4555,6 +4602,8 @@ export default {
                     hideAfter: 1000
                 });
                 const bookType = this.addForm.type;
+                const terminalId = payload.terminalId;
+                const detailId = this.addForm.id;
                 const departureTime = this.addForm.departure_time;
                 const date = this.addForm.date;
                 this.addForm = {
@@ -4578,7 +4627,8 @@ export default {
                 this.selectedOption = null;
                 this.ticketsIds = resTicket.data.ids;
                 this.addForm.date = date;
-                this.addForm.terminalId = resTicket.data.authTerminalId;
+                this.addForm.terminalId = terminalId;
+                this.addForm.id = detailId;
                 this.addForm.gender = 1;
                 this.addForm.type = bookType;
                 this.addForm.departure_time = departureTime;
@@ -5770,16 +5820,6 @@ export default {
     },
 
     watch: {
-        'addForm.terminalId': function (newVal) {
-            if (!this.$store.state.user) {
-                return;
-            }
-
-            this.$store.commit("updateUser", {
-                ...this.$store.state.user,
-                terminal_id: newVal,
-            });
-        },
         hasAnySeatSelected(val) {
             if (!val) {
                 // Reset discount
