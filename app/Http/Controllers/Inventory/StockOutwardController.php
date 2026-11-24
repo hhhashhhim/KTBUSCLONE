@@ -245,7 +245,7 @@ class StockOutwardController extends Controller
     public function sinPDF(Request $request)
     {
         // Load outward note with product details
-        $outward = StoreIssuanceNote::with(['details.product'])->findOrFail($request->outward_id);
+        $outward = StoreIssuanceNote::with(['details.product', 'details.bus'])->where('company_id', Auth::user()->company_id)->findOrFail($request->outward_id);
 
         // Get the related MR with user and products
         $mr = MaterialRequest::with(['details.product', 'requestedByUser'])
@@ -296,7 +296,7 @@ class StockOutwardController extends Controller
 
         foreach ($outward->details as $i => $detail) {
             $productName = $detail->product->name ?? 'N/A';
-            $busNumber = $detail->bus->bus_number ?? 'N/A';
+            $busNumber = $detail->bus_id ? ($detail->bus->bus_number ?? 'N/A') : 'Direct store';
             $qty = $detail->qty ?? 0;
             $outwardTable .= "<tr align='center'>
                 <td>" . ($i + 1) . "</td>

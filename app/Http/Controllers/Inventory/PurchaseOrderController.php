@@ -178,7 +178,8 @@ class PurchaseOrderController extends Controller
     }
     public function getSingle(Request $request)
     {
-        $po = PurchaseOrder::with('poDetails.product')
+        $po = PurchaseOrder::with('poDetails.product', 'goodReceiveNotes.details')
+            ->where('company_id', Auth::user()->company_id)
             ->where('id', $request->po_id)
             ->first(); 
     
@@ -190,12 +191,13 @@ class PurchaseOrderController extends Controller
         }
     
         // Format the product list for Vue
-        $products = $po->poDetails->map(function ($item) {
+        $received = $po->goodReceiveNotes->flatMap->details->groupBy('product_id')->map->sum('qty');
+        $products = $po->poDetails->map(function ($item) use ($received) {
             return [
                 'product_id'            => $item->product_id,
                 'product_name'          => $item->product->name ?? 'N/A',
                 'qty'                   => $item->qty, // Receivable Quantity
-                'already_received_qty'  => $item->store_received ?? 0, // Already Received
+                'already_received_qty'  => $received->get($item->product_id, 0),
             ];
         });
     
@@ -235,7 +237,7 @@ class PurchaseOrderController extends Controller
     public function poPDF(Request $request)
     { 
         $poId = $request->input('po_id');
-        $po = PurchaseOrder::with(['supplier', 'poDetails.product', 'goodReceiveNotes.details.product'])->findOrFail($poId);
+        $po = PurchaseOrder::with(['supplier', 'poDetails.product', 'goodReceiveNotes.details.product'])->where('company_id', Auth::user()->company_id)->findOrFail($poId);
     
         // Setup TCPDF
         $pdf = new PurchaseOrderPDF('P', 'mm', 'A4', true, 'UTF-8', false);

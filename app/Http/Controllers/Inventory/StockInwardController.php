@@ -52,7 +52,11 @@ class StockInwardController extends Controller
         ]);
         DB::beginTransaction();
         try {
-            $po = PurchaseOrder::with('poDetails')->findOrFail($request->po_id);
+            $po = PurchaseOrder::with('poDetails')->where('company_id', Auth::user()->company_id)->lockForUpdate()->findOrFail($request->po_id);
+            if ((int) $po->status === 2) {
+                DB::rollBack();
+                return response()->json(['message' => 'This purchase order has already been fully received.'], 422);
+            }
             // Step 1: Create GoodReceiveNote
             $grn = GoodReceiveNote::create([
                 'po_id'        => $po->id,
@@ -278,7 +282,7 @@ class StockInwardController extends Controller
             'supplier',
             'purchaseOrder.poDetails.product',
             'details.product'
-        ])->findOrFail($request->inward_id);
+        ])->where('company_id', Auth::user()->company_id)->findOrFail($request->inward_id);
     
         $po = $inward->purchaseOrder;
         $supplier = $inward->supplier;
