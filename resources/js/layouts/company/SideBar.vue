@@ -23,6 +23,8 @@
                         </span>
                     </a>
                     <ul class="dropdown-menu">
+                        <!-- Legacy steps remain available by route; the direct stock pages replace their menus. -->
+                        <template v-if="false">
                         <li class="dropdown">
                             <router-link class="nav-link text-capitalize d-flex justify-content-between"
                                 :to="{ name: 'MR' }">
@@ -53,18 +55,15 @@
                                     }}</span>
                             </router-link>
                         </li>
+                        </template>
                         <li class="dropdown">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'stockInward' }">
                                 <span><i class="fa fa-warehouse"></i> Stock Inward</span>
-                                <span class="badge badge-secondary" style="width: 25px; padding: 6px;">{{ posQty || 0
-                                    }}</span>
                             </router-link>
                         </li>
                         <li class="dropdown">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'stockOutward' }">
                                 <span><i class="fa fa-warehouse"></i> Stock Outward</span>
-                                <span class="badge badge-secondary" style="width: 25px; padding: 6px;">{{ mrsQty || 0
-                                    }}</span>
                             </router-link>
                         </li>
                         <!-- <li class="dropdown" v-if="checkForSubmenu('terminals')">
