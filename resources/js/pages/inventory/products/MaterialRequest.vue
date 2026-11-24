@@ -557,7 +557,7 @@ export default {
       const response = await this.callApi('post', 'mr/detail-update', payload);
       if (response.status === 200 || response.status === 201) {
         this.loading = false;
-        $("#viewMRModal").click();
+        $("#viewMRModal").modal('hide');
         this.fetchMRs();
         this.clearForm();
         return Swal.fire({

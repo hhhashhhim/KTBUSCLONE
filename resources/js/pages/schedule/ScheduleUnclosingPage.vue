@@ -478,7 +478,7 @@ export default {
                 { id: this.delId }
             );
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Unclosing Deleted Successfully",

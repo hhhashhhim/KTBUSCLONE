@@ -819,13 +819,13 @@ export default {
 
     methods: {
         closeDep() {
-            $("#addDepartmentModal").click();
+            $("#addDepartmentModal").modal('hide');
         },
         closeDes() {
-            $("#addDesignationModal").click();
+            $("#addDesignationModal").modal('hide');
         },
         closeUser() {
-            $("#addUser").click();
+            $("#addUser").modal('hide');
         },
         async addUserAccount() {
             if (this.userData.name == "" || typeof this.userData.name == 'undefined')
@@ -1360,7 +1360,7 @@ export default {
             this.loading = true;
             const resEmployeeAdd = await this.callApi("post", "hrm/employee/store", formData, config);
             if (resEmployeeAdd.status == 201) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Employee record Successfully Created!",
@@ -1496,7 +1496,7 @@ export default {
             
             const resEmployeeUpdate = await this.callApi("post", 'hrm/employee/update', formData, config);
             if (resEmployeeUpdate.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success!",
                     text: "Employee Record Updated Successfully",
@@ -1575,7 +1575,7 @@ export default {
             this.loading = true;
             const resHide = await this.callApi("post", 'hrm/employee/hide', {id:this.delId});
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Employee Deleted Successfully",

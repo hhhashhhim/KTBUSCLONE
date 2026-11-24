@@ -44,7 +44,7 @@ export default {
     },
     methods:{
         close(){
-            $(`#${this.formID}`).click();
+            $(this.$el).modal('hide');
         }
     },
     watch:{

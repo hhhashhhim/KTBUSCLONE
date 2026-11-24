@@ -1025,10 +1025,10 @@ export default {
             return name === 'sales' ? 'Advance-Sale' : name;
         },
         close() {
-            $(`#${this.formID}`).click();
+            $(`#${this.formID}`).modal('hide');
         },
         editClose() {
-            $(`#${this.editForm}`).click();
+            $(`#${this.editFormID}`).modal('hide');
         },
         async fetchCompany() {
             this.data.modules = this.dataEdit.modules = this.defaultModules;

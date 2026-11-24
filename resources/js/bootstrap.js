@@ -1,8 +1,8 @@
 window._ = require('lodash');
 
-try {
-    require('bootstrap');
-} catch (e) {}
+// The admin layout already loads Bootstrap 4.3.1 with jQuery in assets/js/app.min.js.
+// Loading Bootstrap 5 here overwrites $.fn.modal while the Bootstrap 4 data-api
+// still handles data-dismiss/data-toggle, leaving two competing modal instances.
 
 /**
  * We'll load the axios HTTP library which allows us to easily issue requests

@@ -1055,16 +1055,16 @@ export default {
 
     methods: {
         closeSeat() {
-            $("#addSeatNumber").click();
+            $("#addSeatNumber").modal('hide');
         },
         closeDetail() {
-            $("#setSeatClass").click();
+            $("#setSeatClass").modal('hide');
         },
         closeFare() {
-            $("#addFareClass").click();
+            $("#addFareClass").modal('hide');
         },
         closeEditSeat() {
-            $("#setEditSeatClass").click();
+            $("#setEditSeatClass").modal('hide');
         },
         resetAttributes: function () {
             let b = 0;
@@ -1348,7 +1348,7 @@ export default {
                 id: this.delId,
             });
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Bus Class Deleted Successfully",
@@ -1552,7 +1552,7 @@ export default {
                 this.data
             );
             if (res.status == 201) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Bus Class Added Successfully",
@@ -1619,7 +1619,7 @@ export default {
                 this.dataEdit
             );
             if (res.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Bus Class Updated Successfully",

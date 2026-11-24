@@ -75,7 +75,7 @@ export default {
       this.$emit('add');
     },
     closeModal() {
-        $(".modal").click();
+        $(".modal").modal('hide');
     },
   }
 }

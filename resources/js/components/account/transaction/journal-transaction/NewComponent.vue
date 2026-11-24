@@ -170,7 +170,7 @@ export default {
             this.finalData.total_amount = this.finalData.credits - this.finalData.debits;
         },
         closeModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         }
     }
 }

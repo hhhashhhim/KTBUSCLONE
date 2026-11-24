@@ -1240,7 +1240,7 @@ export default {
             return value < 0 ? `${duration} earlier` : `${duration} later`;
         },
         close() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         selectAllTerminals() {
             $("#terminal > option").prop("selected", true);
@@ -1795,7 +1795,7 @@ export default {
             this.loading = true;
             const resHide = await this.callApi("post", 'schedule/hide', {id:this.delId});
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Schedule Deleted Successfully",

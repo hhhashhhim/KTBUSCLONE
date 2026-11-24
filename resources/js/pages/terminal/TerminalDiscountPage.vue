@@ -150,7 +150,7 @@ export default {
             window.removeEventListener('keydown', this.enterKey);
             window.removeEventListener('keydown', this.altM);
         }
-        $(".modal").click();
+        $(".modal").modal('hide');
         const isReady = await this.ensurePageReady({ requiredRouteParams: ["id"] });
         if (!isReady) {
             return;

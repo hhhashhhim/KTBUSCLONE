@@ -869,10 +869,10 @@ export default {
 
     methods: {
         closeModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         closeDockModal() {
-            $("#closeDockModal").click();
+            $("#viewDockModal").modal('hide');
         },
         async fetchData() {
             if ($.fn.DataTable.isDataTable("#fault_table")) {

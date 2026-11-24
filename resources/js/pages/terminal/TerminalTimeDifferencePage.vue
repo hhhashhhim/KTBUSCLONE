@@ -165,7 +165,7 @@ export default {
     },
     methods: {
         close() {
-            $(`#${this.formID}`).click();
+            $(`#${this.formID}`).modal('hide');
         },
         async add() {
             this.validationErrors = [];
@@ -180,7 +180,7 @@ export default {
             this.loading = true;
             const resTimeDiff = await this.callApi("post", "terminal_time/store", this.data);
             if (resTimeDiff.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.loading = false;
                 this.fetchRecord();
                 swal({

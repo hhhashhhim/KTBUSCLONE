@@ -612,7 +612,7 @@
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" @click="close()">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal" @click="close()">
                             Close
                         </button>
                         <button type="button" class="btn btn-primary d-flex align-items-center"

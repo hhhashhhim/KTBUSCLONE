@@ -36,7 +36,7 @@
             <div class="stock-pagination"><span class="text-muted">{{ pagination.from || 0 }}–{{ pagination.to || 0 }} of {{ pagination.total }}</span><div><button class="btn btn-sm btn-outline-secondary" :disabled="loading || pagination.current_page <= 1" @click="load(pagination.current_page - 1)">Previous</button><span class="mx-3">Page {{ pagination.current_page }} of {{ pagination.last_page }}</span><button class="btn btn-sm btn-outline-secondary" :disabled="loading || pagination.current_page >= pagination.last_page" @click="load(pagination.current_page + 1)">Next</button></div></div>
         </div>
 
-        <div :id="modalId" class="modal fade" tabindex="-1" role="dialog" :aria-labelledby="modalId+'-title'" aria-modal="true">
+        <div :id="modalId" class="modal fade" tabindex="-1" role="dialog" :aria-labelledby="modalId+'-title'" aria-modal="true" :data-modal-busy="saving ? 'true' : null">
             <div class="modal-dialog modal-xl modal-dialog-centered" role="document"><div class="modal-content stock-modal">
                 <div class="modal-header"><div><h2 :id="modalId+'-title'">{{ inward ? 'Create PO & Receive Stock' : 'Direct Stock Issue' }}</h2><p class="text-muted mb-0">{{ inward ? 'PRN, bid, PO and GRN are created together. No separate approval screens.' : 'A supporting MR and completed SIN are created automatically.' }}</p></div><button type="button" class="close" aria-label="Close" :disabled="saving" @click="closeCreate"><span aria-hidden="true">×</span></button></div>
                 <form @submit.prevent="save">
@@ -105,7 +105,7 @@ export default {
         async openCreate() {
             if (this.saving || !this.optionsReady) return;
             this.formError = ''; this.form = { request_id: crypto.randomUUID(), supplier_id: '', target: 'bus', bus_id: '', remarks: '', tax: 0, delivery_charges: 0, discount: 0, items: [] }; this.addLine();
-            await this.$nextTick(); $('#' + this.modalId).modal({ backdrop: 'static', keyboard: false }); $('#' + this.modalId).modal('show');
+            await this.$nextTick(); $('#' + this.modalId).modal({ backdrop: true, keyboard: true }); $('#' + this.modalId).modal('show');
         },
         closeCreate() { if (!this.saving) $('#' + this.modalId).modal('hide'); },
         validate() {
@@ -134,6 +134,8 @@ export default {
                 const response = await this.callApi('post', `inventory/stock/${this.direction}/create`, payload);
                 if (response.status !== 201) throw response;
                 this.success = response.data.message;
+                this.saving = false;
+                await this.$nextTick();
                 $('#' + this.modalId).modal('hide');
                 this.filters = emptyFilters();
                 await Promise.all([this.load(1), this.loadOptions()]);

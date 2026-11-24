@@ -68,10 +68,6 @@
 <script src="{{ mix('js/app.js') }}"></script>
 <script>
     $(document).ready(function () {
-        $(document).on('show.bs.modal', '.modal', function () {
-            $(this).appendTo('body');
-        });
-
         $(".menu-toggle").click(function(){
             $(".menu-toggle").removeClass("toggled");
             $(this).addClass("toggled");

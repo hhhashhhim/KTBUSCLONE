@@ -527,7 +527,7 @@ export default {
             $('#editOnlineTerminals').val([]).trigger('change');
         },
         closeModal(){
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         clearForm: function () {
             this.data = {};
@@ -596,7 +596,7 @@ export default {
             this.visibleLoading = true;
             const res = await this.callApi("post", "routes/visibilities/update", {subroutes:this.subroutes});
             if (res.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.visibleLoading = false;
                 swal({
                     title: "Success",
@@ -694,7 +694,7 @@ export default {
             this.loading = true;
             const res = await this.callApi("post", "routes/store", data);
             if (res.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.loading = false;
                 swal({
                     title: "Success",
@@ -794,7 +794,7 @@ export default {
             this.editLoading = true;
             const res = await this.callApi("post", "routes/update", this.dataEdit);
             if (res.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.editLoading = false;
                 $('#route_table').DataTable().destroy();
                 swal({
@@ -914,7 +914,7 @@ export default {
             this.loading = true;
             const resHide = await this.callApi("post", 'routes/hide', {id:this.delId});
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Route Deleted Successfully",

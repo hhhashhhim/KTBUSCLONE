@@ -213,7 +213,7 @@ export default {
             this.loading = true
             const res = await this.callApi("post", 'cities/store', this.data);
             if (res.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "City Created Succesfuly Named as  " + res.data.name,
@@ -254,7 +254,7 @@ export default {
             this.loading = true;
             const resEdit = await this.callApi("post", 'cities/update', this.dataEdit);
             if (resEdit.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "City updated Successfully",
@@ -286,7 +286,7 @@ export default {
             this.loading = true;
             const resHide = await this.callApi("post", 'cities/hide', {id:this.delId});
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "City Deleted Successfully",

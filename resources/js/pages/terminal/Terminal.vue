@@ -1091,7 +1091,7 @@ export default {
 
   methods: {
     closeModal() {
-      $("#detail-modal").click();
+      $("#detail-modal").modal('hide');
     },
     datatableReset: function () {
       setTimeout(() => {
@@ -1357,7 +1357,7 @@ export default {
       this.loading = true;
       const res = await this.callApi("post", "terminals/update", this.dataEdit);
       if (res.status === 201) {
-        $(".modal").click();
+        $(".modal").modal('hide');
         swal({
           title: "Success",
           text: "Terminal Updated Successfully",
@@ -1389,7 +1389,7 @@ export default {
         id: this.delId,
       });
       if (resHide.status == 200) {
-        $(".modal").click();
+        $(".modal").modal('hide');
         swal({
           title: "Success",
           text: "Terminal Deleted Successfully",

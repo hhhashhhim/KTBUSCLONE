@@ -429,7 +429,7 @@ export default {
             this.data = {};
         },
         close() {
-            $("#date-modal").click();
+            $("#date-modal").modal('hide');
         },
         async fetchBuses() {
             try {

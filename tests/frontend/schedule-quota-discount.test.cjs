@@ -12,6 +12,7 @@ vm.runInNewContext(descriptor.script.content.replace('export default', 'module.e
 const component = context.module.exports;
 function view() {
     const state = component.data();
+    state.$nextTick = async () => {};
     for (const [key, method] of Object.entries(component.methods)) state[key] = method.bind(state);
     return state;
 }
@@ -20,7 +21,7 @@ function view() {
     let calls = [];
     state.callApi = async (method, path, data) => { calls.push({ method, path, data }); return { status: 200, data: { terminals: [{ id: 1, name: 'Website' }], discounts: [{ terminal_id: 1, percentage: '2.00', migration_note: 'Review migrated rate' }] } }; };
     await state.open({ id: 5, name: 'Test schedule' });
-    assert.equal(events.at(-1)[1], 'show', 'Bootstrap 5 requires an explicit show, not just modal options');
+    assert.equal(events.at(-1)[1], 'show', 'Opening explicitly shows the modal');
     assert.equal(state.loaded, true); assert.equal(state.rows[0].terminal_id, '1');
     assert.equal(component.computed.selectSettings().minimumResultsForSearch, 0);
     assert.equal(component.computed.selectSettings().dropdownParent, '#scheduleQuotaDiscountModal');

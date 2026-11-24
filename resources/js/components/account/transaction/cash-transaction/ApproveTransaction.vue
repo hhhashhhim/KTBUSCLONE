@@ -51,7 +51,7 @@ export default {
             this.$emit('approve');
         },
         closeModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
     }
 }

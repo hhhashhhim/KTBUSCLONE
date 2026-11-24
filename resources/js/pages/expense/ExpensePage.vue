@@ -968,7 +968,7 @@ export default {
             return this.editingRowId === item.id;
         },
         closeModal() {
-            $("#accountModal").click();
+            $("#accountModal").modal('hide');
         },
         clearForm: function () {
             this.data = {};

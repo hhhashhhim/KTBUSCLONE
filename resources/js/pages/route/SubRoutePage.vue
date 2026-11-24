@@ -249,7 +249,7 @@ export default {
             this.loading = true
             const res = await this.callApi("post", 'routes/sub-routes/store', this.addData);
             if (res.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Added",
@@ -304,7 +304,7 @@ export default {
             this.loading = true;
             const resEdit = await this.callApi("post", 'routes/sub-routes/update', this.dataEdit);
             if (resEdit.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "updated Successfully",

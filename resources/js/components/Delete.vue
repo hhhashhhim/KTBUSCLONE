@@ -104,7 +104,7 @@ export default {
     },
     methods: {
         close(){
-            $(`#${this.deleteForm}`).click();
+            $(this.$el).modal('hide');
         },
         async deleteData() {
             const res = await this.callApi(

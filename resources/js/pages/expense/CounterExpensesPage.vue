@@ -717,7 +717,7 @@ export default {
 
                 // ✅ Success
                 if (resCounter.status === 201) {
-                    $(".modal").click();
+                    $(".modal").modal('hide');
 
                     swal({
                         title: "Success",
@@ -862,7 +862,7 @@ export default {
         );
 
         if (resEdit.status === 200) {
-            $(".modal").click();
+            $(".modal").modal('hide');
             swal({
                 title: "Success",
                 text: "Expenses updated Successfully",

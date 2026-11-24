@@ -220,7 +220,7 @@ export default {
             if (res.status === 201) {
                 this.headBanks();
                 this.addData = { ...this.addDataReset};
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     icon: 'success',
                     title: 'Success',
@@ -296,7 +296,7 @@ export default {
             const res = await this.callApi("post", "accounts/heads/banks/update", this.editData);
             if (res.status === 200) {
                 this.headBanks();
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     icon: 'success',
                     title: 'Success',

@@ -964,10 +964,10 @@ export default {
             this.reverseRoute = 1;
         },
         closeModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         closeinspectionModal() {
-            $("#inspectionModal").click();
+            $("#inspectionModal").modal('hide');
         },
         async fetchData() {
             const fleetRes = await this.callApi("post", "fleet/maintenance/due");
@@ -987,7 +987,7 @@ export default {
 
             // ✅ Close modal after reload
 
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
 
         getStatusClass(percentage) {
@@ -1166,7 +1166,7 @@ export default {
             if (res.status === 200) {
                 this.loading = false;
                 $('#maintenance_table').DataTable().destroy();
-                $('#maintenance_udpate').click();
+                $('#maintenance_udpate').modal('hide');
                 this.editData = {
                     maintenanceId: "",
                     maintenanceType: "",
@@ -1288,7 +1288,7 @@ export default {
             this.loading = true;
             const res = await this.callApi("post", "fleet/meter/reading/update", this.readingData);
             if (res.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.loading = false;
                 $('#maintenance_table').DataTable().destroy();
                 this.readingData.fleetId = "";
@@ -1450,7 +1450,7 @@ export default {
             const res = await this.callApi("post", "fleet/part/link", data);
 
             if (res.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.loading = false;
                 $('#maintenance_table').DataTable().destroy();
 
@@ -1560,7 +1560,7 @@ export default {
             const res = await this.callApi("post", "fleet/part/link/update", data);
 
             if (res.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 $('#maintenance_table').DataTable().destroy();
 
                 this.edit.fleetId = "";

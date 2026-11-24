@@ -2489,16 +2489,16 @@ export default {
             $(".modal").modal('hide');
         },
         closeEltDetail() {
-            $("#elt_detail_modal").click();
+            $("#elt_detail_modal").modal('hide');
         },
         closeOverIssueDetail() {
-            $("#overIssue_detail_modal").click();
+            $("#overIssue_detail_modal").modal('hide');
         },
         closeElt() {
             $("#addELTModel").modal('hide');
         },
         closeMessageModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         closeReschedule() {
             this.rescheduleRefundAmount = 0;
@@ -2920,7 +2920,7 @@ export default {
 
                 this.messageData.title = "";
                 this.messageData.body = "";
-                $(".modal").click();
+                $(".modal").modal('hide');
             }
             this.messageLoader = false;
         },
