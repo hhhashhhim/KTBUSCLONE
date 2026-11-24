@@ -10,7 +10,7 @@
             <div v-if="searchedAs" class="cc-muted">Searched by {{ labels[searchedAs].toLowerCase() }}. <button type="button" class="cc-link" @click="choices = ['phone', 'ticket', 'cnic']">Change type</button></div>
         </form>
         <p v-if="error" class="cc-field-error" role="alert">{{ error }}</p>
-        <p v-if="searched && !passengers.length" class="cc-note">No matching passenger. You can still save this call.</p>
+        <p v-if="searched && !passengers.length" class="cc-note">No matching passenger{{ lookupScope && (!lookupScope.all_terminals || !lookupScope.all_routes) ? ' within your permitted terminals and routes' : '' }}. You can still save this call.</p>
         <div v-if="passengers.length" class="cc-results" aria-label="Passenger search results">
             <article v-for="passenger in passengers" :key="passenger.id" class="cc-passenger">
                 <div class="cc-card-header compact"><div><strong>{{ passenger.name }}</strong><p class="cc-muted">{{ passenger.contact }} · {{ passenger.cnic_masked }}</p></div><button type="button" class="cc-button secondary small" @click="select(passenger)" :disabled="disabled">Use passenger</button></div>
@@ -29,7 +29,7 @@
 <script>
 import { request, searchKinds } from './callCenter';
 export default {
-    props: { category: String, disabled: Boolean }, emits: ['select', 'phone'],
+    props: { category: String, disabled: Boolean, lookupScope: Object }, emits: ['select', 'phone'],
     data: () => ({ query: '', choices: [], searchedAs: '', passengers: [], searching: false, searched: false, error: '', sequence: 0, labels: { phone: 'Phone number', ticket: 'Ticket number', cnic: 'CNIC' } }),
     beforeUnmount() { this.sequence++; },
     methods: {

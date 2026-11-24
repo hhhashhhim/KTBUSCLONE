@@ -47359,6 +47359,7 @@ function blankCall() {
     seat_count: 0,
     remarks: '',
     assigned_to: '',
+    assigned_to_ids: [],
     callback_at: '',
     parent_call_id: '',
     external_reference: '',
@@ -47487,6 +47488,11 @@ function blankCall() {
     },
     canFollowup: function canFollowup() {
       return this.options.permissions.create && this.options.permissions.follow_up && this.options.permissions.view_calls;
+    },
+    assigneeOptions: function assigneeOptions() {
+      return this.form.category === 'C' ? this.options.agents.filter(function (agent) {
+        return agent.can_view_complaints;
+      }) : this.options.agents;
     },
     availableCategories: function availableCategories() {
       var _this = this;
@@ -47622,14 +47628,16 @@ function blankCall() {
       delete this.fieldErrors.shift;
     },
     chooseCategory: function chooseCategory(value) {
-      var _this$form;
+      var _this4 = this;
 
       if (value !== this.form.category) this.form.customer_response = '';
       if (value === 'C' && this.form.category !== 'C' && this.form.status === 'closed') this.form.status = 'new';
       this.form.category = value;
       this.fieldErrors = {};
       this.formError = '';
-      if (value === 'C') (_this$form = this.form).assigned_to || (_this$form.assigned_to = this.options.current_user.id);
+      if (value === 'C' && this.assigneeOptions.some(function (agent) {
+        return agent.id === _this4.options.current_user.id;
+      }) && !this.form.assigned_to_ids.length) this.form.assigned_to_ids = [this.options.current_user.id];
 
       if (this.hasJourneyDetails) {
         this.loadJourneyCities();
@@ -47643,7 +47651,7 @@ function blankCall() {
       }
     },
     loadJourneyCities: function loadJourneyCities() {
-      var _this4 = this;
+      var _this5 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee() {
         var info;
@@ -47651,7 +47659,7 @@ function blankCall() {
           while (1) {
             switch (_context.prev = _context.next) {
               case 0:
-                if (!(!_this4.options.permissions.quick_answers || _this4.citiesLoaded || _this4.citiesLoading)) {
+                if (!(!_this5.options.permissions.quick_answers || _this5.citiesLoaded || _this5.citiesLoading)) {
                   _context.next = 2;
                   break;
                 }
@@ -47659,15 +47667,15 @@ function blankCall() {
                 return _context.abrupt("return");
 
               case 2:
-                _this4.citiesLoading = true;
+                _this5.citiesLoading = true;
                 _context.prev = 3;
                 _context.next = 6;
-                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this4, 'get', 'quick-answers/options');
+                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this5, 'get', 'quick-answers/options');
 
               case 6:
                 info = _context.sent;
-                _this4.journeyCities = info.cities;
-                _this4.citiesLoaded = true;
+                _this5.journeyCities = info.cities;
+                _this5.citiesLoaded = true;
                 _context.next = 13;
                 break;
 
@@ -47677,7 +47685,7 @@ function blankCall() {
 
               case 13:
                 _context.prev = 13;
-                _this4.citiesLoading = false;
+                _this5.citiesLoading = false;
                 return _context.finish(13);
 
               case 16:
@@ -47689,13 +47697,13 @@ function blankCall() {
       }))();
     },
     fillJourney: function fillJourney(ticket) {
-      var _this$form2, _this$form3, _this$form4, _this$form5;
+      var _this$form, _this$form2, _this$form3, _this$form4;
 
       if (!ticket) return;
-      (_this$form2 = this.form).complaint_from_city || (_this$form2.complaint_from_city = ticket.departure || '');
-      (_this$form3 = this.form).complaint_to_city || (_this$form3.complaint_to_city = ticket.destination || '');
-      (_this$form4 = this.form).complaint_bus_time || (_this$form4.complaint_bus_time = (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.bookingTime)(ticket.schedule_time));
-      (_this$form5 = this.form).complaint_seat_number || (_this$form5.complaint_seat_number = ticket.seat_no == null ? '' : String(ticket.seat_no));
+      (_this$form = this.form).complaint_from_city || (_this$form.complaint_from_city = ticket.departure || '');
+      (_this$form2 = this.form).complaint_to_city || (_this$form2.complaint_to_city = ticket.destination || '');
+      (_this$form3 = this.form).complaint_bus_time || (_this$form3.complaint_bus_time = (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.bookingTime)(ticket.schedule_time));
+      (_this$form4 = this.form).complaint_seat_number || (_this$form4.complaint_seat_number = ticket.seat_no == null ? '' : String(ticket.seat_no));
     },
     journeySummary: function journeySummary(call) {
       return [call.complaint_from_city || call.complaint_to_city ? "".concat(call.complaint_from_city || '—', " \u2192 ").concat(call.complaint_to_city || '—') : '', call.complaint_bus_time ? "Bus ".concat(call.complaint_bus_time) : '', call.complaint_seat_number ? "Seat ".concat(call.complaint_seat_number) : ''].filter(Boolean).join(' · ');
@@ -47714,7 +47722,7 @@ function blankCall() {
     },
     fetchCalls: function fetchCalls() {
       var _arguments = arguments,
-          _this5 = this;
+          _this6 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee2() {
         var page, number, data;
@@ -47724,7 +47732,7 @@ function blankCall() {
               case 0:
                 page = _arguments.length > 0 && _arguments[0] !== undefined ? _arguments[0] : 1;
 
-                if (_this5.options.permissions.view_calls) {
+                if (_this6.options.permissions.view_calls) {
                   _context2.next = 3;
                   break;
                 }
@@ -47732,17 +47740,17 @@ function blankCall() {
                 return _context2.abrupt("return");
 
               case 3:
-                number = ++_this5.requestNumber;
-                _this5.loading = true;
-                _this5.listError = '';
+                number = ++_this6.requestNumber;
+                _this6.loading = true;
+                _this6.listError = '';
                 _context2.prev = 6;
                 _context2.next = 9;
-                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this5, 'get', 'calls', null, (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.callQueueParams)(_this5.queue, _this5.filters, page));
+                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this6, 'get', 'calls', null, (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.callQueueParams)(_this6.queue, _this6.filters, page));
 
               case 9:
                 data = _context2.sent;
 
-                if (!(number !== _this5.requestNumber)) {
+                if (!(number !== _this6.requestNumber)) {
                   _context2.next = 12;
                   break;
                 }
@@ -47750,8 +47758,8 @@ function blankCall() {
                 return _context2.abrupt("return");
 
               case 12:
-                _this5.calls = data.data;
-                _this5.pagination = {
+                _this6.calls = data.data;
+                _this6.pagination = {
                   total: data.total,
                   current_page: data.current_page,
                   last_page: data.last_page
@@ -47763,14 +47771,14 @@ function blankCall() {
                 _context2.prev = 16;
                 _context2.t0 = _context2["catch"](6);
 
-                if (number === _this5.requestNumber) {
-                  _this5.listError = _context2.t0.message;
-                  _this5.calls = [];
+                if (number === _this6.requestNumber) {
+                  _this6.listError = _context2.t0.message;
+                  _this6.calls = [];
                 }
 
               case 19:
                 _context2.prev = 19;
-                if (number === _this5.requestNumber) _this5.loading = false;
+                if (number === _this6.requestNumber) _this6.loading = false;
                 return _context2.finish(19);
 
               case 22:
@@ -47828,7 +47836,7 @@ function blankCall() {
       }
     },
     loadHistory: function loadHistory(params) {
-      var _this6 = this;
+      var _this7 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee3() {
         var number, data;
@@ -47836,7 +47844,7 @@ function blankCall() {
           while (1) {
             switch (_context3.prev = _context3.next) {
               case 0:
-                if (_this6.options.permissions.view_history) {
+                if (_this7.options.permissions.view_history) {
                   _context3.next = 2;
                   break;
                 }
@@ -47844,28 +47852,28 @@ function blankCall() {
                 return _context3.abrupt("return");
 
               case 2:
-                number = ++_this6.historyNumber;
-                _this6.historyLoading = true;
-                _this6.historyError = '';
-                _this6.history = null;
+                number = ++_this7.historyNumber;
+                _this7.historyLoading = true;
+                _this7.historyError = '';
+                _this7.history = null;
                 _context3.prev = 6;
                 _context3.next = 9;
-                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this6, 'get', 'history', null, params);
+                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this7, 'get', 'history', null, params);
 
               case 9:
                 data = _context3.sent;
-                if (number === _this6.historyNumber) _this6.history = data;
+                if (number === _this7.historyNumber) _this7.history = data;
                 _context3.next = 16;
                 break;
 
               case 13:
                 _context3.prev = 13;
                 _context3.t0 = _context3["catch"](6);
-                if (number === _this6.historyNumber) _this6.historyError = _context3.t0.message;
+                if (number === _this7.historyNumber) _this7.historyError = _context3.t0.message;
 
               case 16:
                 _context3.prev = 16;
-                if (number === _this6.historyNumber) _this6.historyLoading = false;
+                if (number === _this7.historyNumber) _this7.historyLoading = false;
                 return _context3.finish(16);
 
               case 19:
@@ -47904,7 +47912,7 @@ function blankCall() {
       this.historyLoading = false;
     },
     newCall: function newCall() {
-      var _this7 = this;
+      var _this8 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee4() {
         return _regeneratorRuntime().wrap(function _callee4$(_context4) {
@@ -47912,7 +47920,7 @@ function blankCall() {
             switch (_context4.prev = _context4.next) {
               case 0:
                 _context4.next = 2;
-                return _this7.confirmLeave();
+                return _this8.confirmLeave();
 
               case 2:
                 if (!_context4.sent) {
@@ -47920,12 +47928,12 @@ function blankCall() {
                   break;
                 }
 
-                _this7.resetCall();
+                _this8.resetCall();
 
-                _this7.$nextTick(function () {
-                  var _this7$$el$querySelec;
+                _this8.$nextTick(function () {
+                  var _this8$$el$querySelec;
 
-                  return (_this7$$el$querySelec = _this7.$el.querySelector('#passenger-search')) === null || _this7$$el$querySelec === void 0 ? void 0 : _this7$$el$querySelec.focus();
+                  return (_this8$$el$querySelec = _this8.$el.querySelector('#passenger-search')) === null || _this8$$el$querySelec === void 0 ? void 0 : _this8$$el$querySelec.focus();
                 });
 
               case 5:
@@ -47937,7 +47945,7 @@ function blankCall() {
       }))();
     },
     startFollowup: function startFollowup(call) {
-      var _this8 = this;
+      var _this9 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee5() {
         return _regeneratorRuntime().wrap(function _callee5$(_context5) {
@@ -47945,7 +47953,7 @@ function blankCall() {
             switch (_context5.prev = _context5.next) {
               case 0:
                 _context5.next = 2;
-                return _this8.confirmLeave();
+                return _this9.confirmLeave();
 
               case 2:
                 if (_context5.sent) {
@@ -47956,16 +47964,16 @@ function blankCall() {
                 return _context5.abrupt("return");
 
               case 4:
-                _this8.resetCall();
+                _this9.resetCall();
 
-                _this8.form.category = ['RF', 'RS'].includes(call.category) ? call.category : 'FU';
+                _this9.form.category = ['RF', 'RS'].includes(call.category) ? call.category : 'FU';
 
-                _this8.chooseParent(call);
+                _this9.chooseParent(call);
 
-                _this8.$nextTick(function () {
-                  var _this8$$el$querySelec;
+                _this9.$nextTick(function () {
+                  var _this9$$el$querySelec;
 
-                  return (_this8$$el$querySelec = _this8.$el.querySelector(_this8.isSeatChange ? '#customer-response-agreed' : '#call-notes')) === null || _this8$$el$querySelec === void 0 ? void 0 : _this8$$el$querySelec.focus();
+                  return (_this9$$el$querySelec = _this9.$el.querySelector(_this9.isSeatChange ? '#customer-response-agreed' : '#call-notes')) === null || _this9$$el$querySelec === void 0 ? void 0 : _this9$$el$querySelec.focus();
                 });
 
               case 8:
@@ -47983,12 +47991,13 @@ function blankCall() {
       this.earlierCalls = [];
       this.parentSearched = false;
       this.resolveParent = false;
+      var assignedIds = this.options.permissions.assign_calls ? this.callAssigneeIds(call) : [this.options.current_user.id];
       Object.assign(this.form, {
         caller_name: call.caller_name || '',
         caller_phone: call.caller_phone || '',
         customer_id: call.customer_id,
         ticket_id: call.ticket_id,
-        assigned_to: this.options.permissions.assign_calls ? call.assigned_to || this.options.current_user.id : this.options.current_user.id
+        assigned_to_ids: assignedIds.length ? assignedIds : [this.options.current_user.id]
       });
       this.selectedPassenger = null;
       this.selectedTicket = null;
@@ -48010,7 +48019,7 @@ function blankCall() {
       });else this.loadPhoneHistory();
     },
     findEarlierCalls: function findEarlierCalls() {
-      var _this9 = this;
+      var _this10 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee6() {
         var number, data;
@@ -48018,25 +48027,25 @@ function blankCall() {
           while (1) {
             switch (_context6.prev = _context6.next) {
               case 0:
-                number = ++_this9.parentNumber;
-                _this9.parentLoading = true;
-                _this9.parentError = '';
-                _this9.parentSearched = false;
-                _this9.earlierCalls = [];
+                number = ++_this10.parentNumber;
+                _this10.parentLoading = true;
+                _this10.parentError = '';
+                _this10.parentSearched = false;
+                _this10.earlierCalls = [];
                 _context6.prev = 5;
                 _context6.next = 8;
-                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this9, 'get', 'calls', null, {
-                  search: _this9.earlierSearch
+                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this10, 'get', 'calls', null, {
+                  search: _this10.earlierSearch
                 });
 
               case 8:
                 data = _context6.sent;
 
-                if (number === _this9.parentNumber) {
-                  _this9.earlierCalls = data.data.filter(function (call) {
-                    return (!_this9.editing || call.id < _this9.editing.id) && (!_this9.isSeatChange || call.category === _this9.form.category);
+                if (number === _this10.parentNumber) {
+                  _this10.earlierCalls = data.data.filter(function (call) {
+                    return (!_this10.editing || call.id < _this10.editing.id) && (!_this10.isSeatChange || call.category === _this10.form.category);
                   });
-                  _this9.parentSearched = true;
+                  _this10.parentSearched = true;
                 }
 
                 _context6.next = 15;
@@ -48045,11 +48054,11 @@ function blankCall() {
               case 12:
                 _context6.prev = 12;
                 _context6.t0 = _context6["catch"](5);
-                if (number === _this9.parentNumber) _this9.parentError = _context6.t0.message;
+                if (number === _this10.parentNumber) _this10.parentError = _context6.t0.message;
 
               case 15:
                 _context6.prev = 15;
-                if (number === _this9.parentNumber) _this9.parentLoading = false;
+                if (number === _this10.parentNumber) _this10.parentLoading = false;
                 return _context6.finish(15);
 
               case 18:
@@ -48060,8 +48069,22 @@ function blankCall() {
         }, _callee6, null, [[5, 12, 15, 18]]);
       }))();
     },
+    callAssigneeIds: function callAssigneeIds(call) {
+      var _call$assignees;
+
+      return (_call$assignees = call.assignees) !== null && _call$assignees !== void 0 && _call$assignees.length ? call.assignees.map(function (agent) {
+        return agent.id;
+      }) : call.assigned_to ? [call.assigned_to] : [];
+    },
+    assigneeNames: function assigneeNames(call) {
+      var _call$assignees2, _call$assignee;
+
+      return (_call$assignees2 = call.assignees) !== null && _call$assignees2 !== void 0 && _call$assignees2.length ? call.assignees.map(function (agent) {
+        return agent.name;
+      }).join(', ') : ((_call$assignee = call.assignee) === null || _call$assignee === void 0 ? void 0 : _call$assignee.name) || 'Unassigned';
+    },
     openCall: function openCall(id) {
-      var _this10 = this;
+      var _this11 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee7() {
         var number, call;
@@ -48070,7 +48093,7 @@ function blankCall() {
             switch (_context7.prev = _context7.next) {
               case 0:
                 _context7.next = 2;
-                return _this10.confirmLeave();
+                return _this11.confirmLeave();
 
               case 2:
                 if (_context7.sent) {
@@ -48081,17 +48104,17 @@ function blankCall() {
                 return _context7.abrupt("return");
 
               case 4:
-                number = ++_this10.openNumber;
-                _this10.opening = true;
-                _this10.formError = '';
+                number = ++_this11.openNumber;
+                _this11.opening = true;
+                _this11.formError = '';
                 _context7.prev = 7;
                 _context7.next = 10;
-                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this10, 'get', "calls/".concat(id));
+                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this11, 'get', "calls/".concat(id));
 
               case 10:
                 call = _context7.sent;
 
-                if (!(number !== _this10.openNumber)) {
+                if (!(number !== _this11.openNumber)) {
                   _context7.next = 13;
                   break;
                 }
@@ -48099,33 +48122,34 @@ function blankCall() {
                 return _context7.abrupt("return");
 
               case 13:
-                _this10.resetCall();
+                _this11.resetCall();
 
-                _this10.editing = call;
-                _this10.form = _objectSpread(_objectSpread(_objectSpread({}, blankCall()), Object.fromEntries(Object.keys(blankCall()).map(function (key) {
+                _this11.editing = call;
+                _this11.form = _objectSpread(_objectSpread(_objectSpread({}, blankCall()), Object.fromEntries(Object.keys(blankCall()).map(function (key) {
                   var _call$key2;
 
                   return [key, (_call$key2 = call[key]) !== null && _call$key2 !== void 0 ? _call$key2 : blankCall()[key]];
                 }))), {}, {
+                  assigned_to_ids: _this11.callAssigneeIds(call),
                   callback_at: (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.inputDateTime)(call.callback_at)
                 });
-                _this10.baseline = JSON.stringify(_this10.form);
-                _this10.needsFollowup = call.status !== 'closed' && !!call.callback_at;
-                if (_this10.hasJourneyDetails) _this10.loadJourneyCities();
-                if (call.customer_id) _this10.loadHistory({
+                _this11.baseline = JSON.stringify(_this11.form);
+                _this11.needsFollowup = call.status !== 'closed' && !!call.callback_at;
+                if (_this11.hasJourneyDetails) _this11.loadJourneyCities();
+                if (call.customer_id) _this11.loadHistory({
                   customer_id: call.customer_id
-                });else _this10.loadPhoneHistory();
+                });else _this11.loadPhoneHistory();
                 _context7.next = 25;
                 break;
 
               case 22:
                 _context7.prev = 22;
                 _context7.t0 = _context7["catch"](7);
-                if (number === _this10.openNumber) _this10.formError = _context7.t0.message;
+                if (number === _this11.openNumber) _this11.formError = _context7.t0.message;
 
               case 25:
                 _context7.prev = 25;
-                _this10.opening = false;
+                _this11.opening = false;
                 return _context7.finish(25);
 
               case 28:
@@ -48137,18 +48161,18 @@ function blankCall() {
       }))();
     },
     saveCall: function saveCall(outcome) {
-      var _this11 = this;
+      var _this12 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee8() {
-        var _this11$parentCall;
+        var _this12$parentCall;
 
-        var _this11$form, payload, _i2, _arr2, field, call;
+        var payload, _i2, _arr2, field, call;
 
         return _regeneratorRuntime().wrap(function _callee8$(_context8) {
           while (1) {
             switch (_context8.prev = _context8.next) {
               case 0:
-                if (!(!_this11.editable || _this11.saving)) {
+                if (!(!_this12.editable || _this12.saving)) {
                   _context8.next = 2;
                   break;
                 }
@@ -48156,95 +48180,95 @@ function blankCall() {
                 return _context8.abrupt("return");
 
               case 2:
-                if ((_this11.form.category === 'C' || _this11.isSeatChange) && outcome === 'finish') outcome = 'record';
-                _this11.formError = '';
-                _this11.fieldErrors = {};
-                _this11.notice = '';
+                if ((_this12.form.category === 'C' || _this12.isSeatChange) && outcome === 'finish') outcome = 'record';
+                _this12.formError = '';
+                _this12.fieldErrors = {};
+                _this12.notice = '';
 
-                if (!(outcome === 'follow_up' && !_this11.needsFollowup)) {
+                if (!(outcome === 'follow_up' && !_this12.needsFollowup)) {
                   _context8.next = 11;
                   break;
                 }
 
-                _this11.needsFollowup = true;
-                (_this11$form = _this11.form).assigned_to || (_this11$form.assigned_to = _this11.options.current_user.id);
+                _this12.needsFollowup = true;
+                if (!_this12.form.assigned_to_ids.length) _this12.form.assigned_to_ids = [_this12.options.current_user.id];
 
-                _this11.$nextTick(function () {
-                  var _this11$$el$querySele;
+                _this12.$nextTick(function () {
+                  var _this12$$el$querySele;
 
-                  return (_this11$$el$querySele = _this11.$el.querySelector('#call-callback')) === null || _this11$$el$querySele === void 0 ? void 0 : _this11$$el$querySele.focus();
+                  return (_this12$$el$querySele = _this12.$el.querySelector('#call-callback')) === null || _this12$$el$querySele === void 0 ? void 0 : _this12$$el$querySele.focus();
                 });
 
                 return _context8.abrupt("return");
 
               case 11:
-                if (!_this11.form.shift) _this11.fieldErrors.shift = ['Choose your shift.'];
-                if (_this11.form.category === 'GI' && !_this11.form.inquiry_topic) _this11.fieldErrors.inquiry_topic = ['Choose Fare, Timings, Terminal location, or Other.'];
-                if (_this11.form.category === 'BK' && _this11.selectedTicket && !_this11.selectedTicket.can_link_booking) _this11.fieldErrors.ticket_id = ['Choose an active confirmed booking.'];
-                if (_this11.form.category === 'C' && !_this11.form.remarks) _this11.fieldErrors.remarks = ['Describe the complaint.'];
-                if (_this11.isSeatChange && !_this11.form.customer_response) _this11.fieldErrors.customer_response = ['Choose Agreed, Declined or No answer.'];
-                if (_this11.isSeatChange && (!Number.isInteger(Number(_this11.form.change_seat_count)) || Number(_this11.form.change_seat_count) < 1 || Number(_this11.form.change_seat_count) > 100)) _this11.fieldErrors.change_seat_count = ['Enter 1 to 100 seats.'];
-                if (_this11.form.category === 'FU' && !_this11.form.parent_call_id) _this11.fieldErrors.parent_call_id = ['Find and select an earlier call.'];
-                if (_this11.resolveParent && ((_this11$parentCall = _this11.parentCall) === null || _this11$parentCall === void 0 ? void 0 : _this11$parentCall.category) === 'C' && !_this11.form.remarks) _this11.fieldErrors.remarks = ['Add remarks explaining how the complaint was resolved.'];
+                if (!_this12.form.shift) _this12.fieldErrors.shift = ['Choose your shift.'];
+                if (_this12.form.category === 'GI' && !_this12.form.inquiry_topic) _this12.fieldErrors.inquiry_topic = ['Choose Fare, Timings, Terminal location, or Other.'];
+                if (_this12.form.category === 'BK' && _this12.selectedTicket && !_this12.selectedTicket.can_link_booking) _this12.fieldErrors.ticket_id = ['Choose an active confirmed booking.'];
+                if (_this12.form.category === 'C' && !_this12.form.remarks) _this12.fieldErrors.remarks = ['Describe the complaint.'];
+                if (_this12.isSeatChange && !_this12.form.customer_response) _this12.fieldErrors.customer_response = ['Choose Agreed, Declined or No answer.'];
+                if (_this12.isSeatChange && (!Number.isInteger(Number(_this12.form.change_seat_count)) || Number(_this12.form.change_seat_count) < 1 || Number(_this12.form.change_seat_count) > 100)) _this12.fieldErrors.change_seat_count = ['Enter 1 to 100 seats.'];
+                if (_this12.form.category === 'FU' && !_this12.form.parent_call_id) _this12.fieldErrors.parent_call_id = ['Find and select an earlier call.'];
+                if (_this12.resolveParent && ((_this12$parentCall = _this12.parentCall) === null || _this12$parentCall === void 0 ? void 0 : _this12$parentCall.category) === 'C' && !_this12.form.remarks) _this12.fieldErrors.remarks = ['Add remarks explaining how the complaint was resolved.'];
 
                 if (outcome === 'follow_up') {
-                  if (_this11.form.caller_phone.replace(/\D/g, '').length < 10) _this11.fieldErrors.caller_phone = ['Enter a phone number for the callback.'];
-                  if (!_this11.form.callback_at) _this11.fieldErrors.callback_at = ['Choose a callback time.'];
+                  if (_this12.form.caller_phone.replace(/\D/g, '').length < 10) _this12.fieldErrors.caller_phone = ['Enter a phone number for the callback.'];
+                  if (!_this12.form.callback_at) _this12.fieldErrors.callback_at = ['Choose a callback time.'];
                 }
 
-                if (!Object.keys(_this11.fieldErrors).length) {
+                if (!Object.keys(_this12.fieldErrors).length) {
                   _context8.next = 24;
                   break;
                 }
 
-                _this11.formError = 'Check the highlighted details before saving.';
+                _this12.formError = 'Check the highlighted details before saving.';
 
-                _this11.$nextTick(function () {
-                  var _this11$$el$querySele2;
+                _this12.$nextTick(function () {
+                  var _this12$$el$querySele2;
 
-                  return (_this11$$el$querySele2 = _this11.$el.querySelector('[aria-invalid="true"]')) === null || _this11$$el$querySele2 === void 0 ? void 0 : _this11$$el$querySele2.focus();
+                  return (_this12$$el$querySele2 = _this12.$el.querySelector('[aria-invalid="true"]')) === null || _this12$$el$querySele2 === void 0 ? void 0 : _this12$$el$querySele2.focus();
                 });
 
                 return _context8.abrupt("return");
 
               case 24:
-                payload = _objectSpread(_objectSpread({}, _this11.form), {}, {
+                payload = _objectSpread(_objectSpread({}, _this12.form), {}, {
                   outcome: outcome,
-                  inquiry_topic: _this11.form.category === 'GI' ? _this11.form.inquiry_topic : null,
-                  assigned_to: _this11.form.assigned_to || null,
-                  parent_call_id: _this11.form.category === 'FU' || _this11.isSeatChange ? _this11.form.parent_call_id || null : null,
-                  callback_at: outcome === 'follow_up' || outcome === 'record' ? (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.callbackValue)(_this11.form.callback_at) : null,
-                  resolve_parent: outcome === 'finish' && _this11.form.category === 'FU' && _this11.resolveParent
+                  inquiry_topic: _this12.form.category === 'GI' ? _this12.form.inquiry_topic : null,
+                  assigned_to: _this12.form.assigned_to_ids[0] || null,
+                  parent_call_id: _this12.form.category === 'FU' || _this12.isSeatChange ? _this12.form.parent_call_id || null : null,
+                  callback_at: outcome === 'follow_up' || outcome === 'record' ? (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.callbackValue)(_this12.form.callback_at) : null,
+                  resolve_parent: outcome === 'finish' && _this12.form.category === 'FU' && _this12.resolveParent
                 });
 
                 for (_i2 = 0, _arr2 = ['complaint_from_city', 'complaint_to_city', 'complaint_bus_time', 'complaint_seat_number']; _i2 < _arr2.length; _i2++) {
                   field = _arr2[_i2];
-                  payload[field] = _this11.hasJourneyDetails ? _this11.form[field] || null : null;
+                  payload[field] = _this12.hasJourneyDetails ? _this12.form[field] || null : null;
                 }
 
-                payload.customer_response = _this11.isSeatChange ? _this11.form.customer_response : null;
-                payload.change_seat_count = _this11.isSeatChange ? Number(_this11.form.change_seat_count) : null;
-                payload.proposed_refund_amount = _this11.form.category === 'RF' && _this11.form.proposed_refund_amount !== '' ? _this11.form.proposed_refund_amount : null;
-                payload.proposed_travel_date = _this11.form.category === 'RS' ? _this11.form.proposed_travel_date || null : null;
-                payload.proposed_bus_time = _this11.form.category === 'RS' ? _this11.form.proposed_bus_time || null : null;
-                if (_this11.editing) delete payload.call_date;
-                if (!_this11.options.permissions.manage_callbacks && outcome === 'record') delete payload.callback_at;
+                payload.customer_response = _this12.isSeatChange ? _this12.form.customer_response : null;
+                payload.change_seat_count = _this12.isSeatChange ? Number(_this12.form.change_seat_count) : null;
+                payload.proposed_refund_amount = _this12.form.category === 'RF' && _this12.form.proposed_refund_amount !== '' ? _this12.form.proposed_refund_amount : null;
+                payload.proposed_travel_date = _this12.form.category === 'RS' ? _this12.form.proposed_travel_date || null : null;
+                payload.proposed_bus_time = _this12.form.category === 'RS' ? _this12.form.proposed_bus_time || null : null;
+                if (_this12.editing) delete payload.call_date;
+                if (!_this12.options.permissions.manage_callbacks && outcome === 'record') delete payload.callback_at;
                 delete payload.seat_count;
-                _this11.saving = true;
-                _this11.savingOutcome = outcome;
+                _this12.saving = true;
+                _this12.savingOutcome = outcome;
                 _context8.prev = 36;
                 _context8.next = 39;
-                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this11, _this11.editing ? 'patch' : 'post', _this11.editing ? "calls/".concat(_this11.editing.id) : 'calls', payload);
+                return (0,_callCenter__WEBPACK_IMPORTED_MODULE_3__.request)(_this12, _this12.editing ? 'patch' : 'post', _this12.editing ? "calls/".concat(_this12.editing.id) : 'calls', payload);
 
               case 39:
                 call = _context8.sent;
-                _this11.lastSavedComplaint = call.category === 'C';
-                _this11.notice = _this11.lastSavedComplaint ? "".concat(call.reference, " saved in Complaints. Ready for the next call.") : "".concat(call.reference, " saved").concat(call.customer_response === 'not_reached' ? ' in Awaiting agreement' : outcome === 'record' ? ' with the customer response' : outcome === 'finish' ? ' and finished' : ' for follow-up', ". Ready for the next call.");
+                _this12.lastSavedComplaint = call.category === 'C';
+                _this12.notice = _this12.lastSavedComplaint ? "".concat(call.reference, " saved in Complaints. Ready for the next call.") : "".concat(call.reference, " saved").concat(call.customer_response === 'not_reached' ? ' in Awaiting agreement' : outcome === 'record' ? ' with the customer response' : outcome === 'finish' ? ' and finished' : ' for follow-up', ". Ready for the next call.");
 
-                _this11.resetCall();
+                _this12.resetCall();
 
                 _context8.next = 45;
-                return _this11.fetchCalls(1);
+                return _this12.fetchCalls(1);
 
               case 45:
                 _context8.next = 52;
@@ -48253,19 +48277,19 @@ function blankCall() {
               case 47:
                 _context8.prev = 47;
                 _context8.t0 = _context8["catch"](36);
-                _this11.formError = _context8.t0.message;
-                _this11.fieldErrors = _context8.t0.fields || {};
+                _this12.formError = _context8.t0.message;
+                _this12.fieldErrors = _context8.t0.fields || {};
 
-                _this11.$nextTick(function () {
-                  var _this11$$el$querySele3;
+                _this12.$nextTick(function () {
+                  var _this12$$el$querySele3;
 
-                  return (_this11$$el$querySele3 = _this11.$el.querySelector('[aria-invalid="true"]')) === null || _this11$$el$querySele3 === void 0 ? void 0 : _this11$$el$querySele3.focus();
+                  return (_this12$$el$querySele3 = _this12.$el.querySelector('[aria-invalid="true"]')) === null || _this12$$el$querySele3 === void 0 ? void 0 : _this12$$el$querySele3.focus();
                 });
 
               case 52:
                 _context8.prev = 52;
-                _this11.saving = false;
-                _this11.savingOutcome = '';
+                _this12.saving = false;
+                _this12.savingOutcome = '';
                 return _context8.finish(52);
 
               case 56:
@@ -48523,18 +48547,6 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _callCenter__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./callCenter */ "./resources/js/pages/callCenter/callCenter.js");
 function _typeof(obj) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (obj) { return typeof obj; } : function (obj) { return obj && "function" == typeof Symbol && obj.constructor === Symbol && obj !== Symbol.prototype ? "symbol" : typeof obj; }, _typeof(obj); }
 
-function _toConsumableArray(arr) { return _arrayWithoutHoles(arr) || _iterableToArray(arr) || _unsupportedIterableToArray(arr) || _nonIterableSpread(); }
-
-function _nonIterableSpread() { throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
-
-function _unsupportedIterableToArray(o, minLen) { if (!o) return; if (typeof o === "string") return _arrayLikeToArray(o, minLen); var n = Object.prototype.toString.call(o).slice(8, -1); if (n === "Object" && o.constructor) n = o.constructor.name; if (n === "Map" || n === "Set") return Array.from(o); if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)) return _arrayLikeToArray(o, minLen); }
-
-function _iterableToArray(iter) { if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter); }
-
-function _arrayWithoutHoles(arr) { if (Array.isArray(arr)) return _arrayLikeToArray(arr); }
-
-function _arrayLikeToArray(arr, len) { if (len == null || len > arr.length) len = arr.length; for (var i = 0, arr2 = new Array(len); i < len; i++) { arr2[i] = arr[i]; } return arr2; }
-
 function _regeneratorRuntime() { "use strict"; /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/facebook/regenerator/blob/main/LICENSE */ _regeneratorRuntime = function _regeneratorRuntime() { return exports; }; var exports = {}, Op = Object.prototype, hasOwn = Op.hasOwnProperty, $Symbol = "function" == typeof Symbol ? Symbol : {}, iteratorSymbol = $Symbol.iterator || "@@iterator", asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator", toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag"; function define(obj, key, value) { return Object.defineProperty(obj, key, { value: value, enumerable: !0, configurable: !0, writable: !0 }), obj[key]; } try { define({}, ""); } catch (err) { define = function define(obj, key, value) { return obj[key] = value; }; } function wrap(innerFn, outerFn, self, tryLocsList) { var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator, generator = Object.create(protoGenerator.prototype), context = new Context(tryLocsList || []); return generator._invoke = function (innerFn, self, context) { var state = "suspendedStart"; return function (method, arg) { if ("executing" === state) throw new Error("Generator is already running"); if ("completed" === state) { if ("throw" === method) throw arg; return doneResult(); } for (context.method = method, context.arg = arg;;) { var delegate = context.delegate; if (delegate) { var delegateResult = maybeInvokeDelegate(delegate, context); if (delegateResult) { if (delegateResult === ContinueSentinel) continue; return delegateResult; } } if ("next" === context.method) context.sent = context._sent = context.arg;else if ("throw" === context.method) { if ("suspendedStart" === state) throw state = "completed", context.arg; context.dispatchException(context.arg); } else "return" === context.method && context.abrupt("return", context.arg); state = "executing"; var record = tryCatch(innerFn, self, context); if ("normal" === record.type) { if (state = context.done ? "completed" : "suspendedYield", record.arg === ContinueSentinel) continue; return { value: record.arg, done: context.done }; } "throw" === record.type && (state = "completed", context.method = "throw", context.arg = record.arg); } }; }(innerFn, self, context), generator; } function tryCatch(fn, obj, arg) { try { return { type: "normal", arg: fn.call(obj, arg) }; } catch (err) { return { type: "throw", arg: err }; } } exports.wrap = wrap; var ContinueSentinel = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} var IteratorPrototype = {}; define(IteratorPrototype, iteratorSymbol, function () { return this; }); var getProto = Object.getPrototypeOf, NativeIteratorPrototype = getProto && getProto(getProto(values([]))); NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol) && (IteratorPrototype = NativeIteratorPrototype); var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype); function defineIteratorMethods(prototype) { ["next", "throw", "return"].forEach(function (method) { define(prototype, method, function (arg) { return this._invoke(method, arg); }); }); } function AsyncIterator(generator, PromiseImpl) { function invoke(method, arg, resolve, reject) { var record = tryCatch(generator[method], generator, arg); if ("throw" !== record.type) { var result = record.arg, value = result.value; return value && "object" == _typeof(value) && hasOwn.call(value, "__await") ? PromiseImpl.resolve(value.__await).then(function (value) { invoke("next", value, resolve, reject); }, function (err) { invoke("throw", err, resolve, reject); }) : PromiseImpl.resolve(value).then(function (unwrapped) { result.value = unwrapped, resolve(result); }, function (error) { return invoke("throw", error, resolve, reject); }); } reject(record.arg); } var previousPromise; this._invoke = function (method, arg) { function callInvokeWithMethodAndArg() { return new PromiseImpl(function (resolve, reject) { invoke(method, arg, resolve, reject); }); } return previousPromise = previousPromise ? previousPromise.then(callInvokeWithMethodAndArg, callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg(); }; } function maybeInvokeDelegate(delegate, context) { var method = delegate.iterator[context.method]; if (undefined === method) { if (context.delegate = null, "throw" === context.method) { if (delegate.iterator["return"] && (context.method = "return", context.arg = undefined, maybeInvokeDelegate(delegate, context), "throw" === context.method)) return ContinueSentinel; context.method = "throw", context.arg = new TypeError("The iterator does not provide a 'throw' method"); } return ContinueSentinel; } var record = tryCatch(method, delegate.iterator, context.arg); if ("throw" === record.type) return context.method = "throw", context.arg = record.arg, context.delegate = null, ContinueSentinel; var info = record.arg; return info ? info.done ? (context[delegate.resultName] = info.value, context.next = delegate.nextLoc, "return" !== context.method && (context.method = "next", context.arg = undefined), context.delegate = null, ContinueSentinel) : info : (context.method = "throw", context.arg = new TypeError("iterator result is not an object"), context.delegate = null, ContinueSentinel); } function pushTryEntry(locs) { var entry = { tryLoc: locs[0] }; 1 in locs && (entry.catchLoc = locs[1]), 2 in locs && (entry.finallyLoc = locs[2], entry.afterLoc = locs[3]), this.tryEntries.push(entry); } function resetTryEntry(entry) { var record = entry.completion || {}; record.type = "normal", delete record.arg, entry.completion = record; } function Context(tryLocsList) { this.tryEntries = [{ tryLoc: "root" }], tryLocsList.forEach(pushTryEntry, this), this.reset(!0); } function values(iterable) { if (iterable) { var iteratorMethod = iterable[iteratorSymbol]; if (iteratorMethod) return iteratorMethod.call(iterable); if ("function" == typeof iterable.next) return iterable; if (!isNaN(iterable.length)) { var i = -1, next = function next() { for (; ++i < iterable.length;) { if (hasOwn.call(iterable, i)) return next.value = iterable[i], next.done = !1, next; } return next.value = undefined, next.done = !0, next; }; return next.next = next; } } return { next: doneResult }; } function doneResult() { return { value: undefined, done: !0 }; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, define(Gp, "constructor", GeneratorFunctionPrototype), define(GeneratorFunctionPrototype, "constructor", GeneratorFunction), GeneratorFunction.displayName = define(GeneratorFunctionPrototype, toStringTagSymbol, "GeneratorFunction"), exports.isGeneratorFunction = function (genFun) { var ctor = "function" == typeof genFun && genFun.constructor; return !!ctor && (ctor === GeneratorFunction || "GeneratorFunction" === (ctor.displayName || ctor.name)); }, exports.mark = function (genFun) { return Object.setPrototypeOf ? Object.setPrototypeOf(genFun, GeneratorFunctionPrototype) : (genFun.__proto__ = GeneratorFunctionPrototype, define(genFun, toStringTagSymbol, "GeneratorFunction")), genFun.prototype = Object.create(Gp), genFun; }, exports.awrap = function (arg) { return { __await: arg }; }, defineIteratorMethods(AsyncIterator.prototype), define(AsyncIterator.prototype, asyncIteratorSymbol, function () { return this; }), exports.AsyncIterator = AsyncIterator, exports.async = function (innerFn, outerFn, self, tryLocsList, PromiseImpl) { void 0 === PromiseImpl && (PromiseImpl = Promise); var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList), PromiseImpl); return exports.isGeneratorFunction(outerFn) ? iter : iter.next().then(function (result) { return result.done ? result.value : iter.next(); }); }, defineIteratorMethods(Gp), define(Gp, toStringTagSymbol, "Generator"), define(Gp, iteratorSymbol, function () { return this; }), define(Gp, "toString", function () { return "[object Generator]"; }), exports.keys = function (object) { var keys = []; for (var key in object) { keys.push(key); } return keys.reverse(), function next() { for (; keys.length;) { var key = keys.pop(); if (key in object) return next.value = key, next.done = !1, next; } return next.done = !0, next; }; }, exports.values = values, Context.prototype = { constructor: Context, reset: function reset(skipTempReset) { if (this.prev = 0, this.next = 0, this.sent = this._sent = undefined, this.done = !1, this.delegate = null, this.method = "next", this.arg = undefined, this.tryEntries.forEach(resetTryEntry), !skipTempReset) for (var name in this) { "t" === name.charAt(0) && hasOwn.call(this, name) && !isNaN(+name.slice(1)) && (this[name] = undefined); } }, stop: function stop() { this.done = !0; var rootRecord = this.tryEntries[0].completion; if ("throw" === rootRecord.type) throw rootRecord.arg; return this.rval; }, dispatchException: function dispatchException(exception) { if (this.done) throw exception; var context = this; function handle(loc, caught) { return record.type = "throw", record.arg = exception, context.next = loc, caught && (context.method = "next", context.arg = undefined), !!caught; } for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i], record = entry.completion; if ("root" === entry.tryLoc) return handle("end"); if (entry.tryLoc <= this.prev) { var hasCatch = hasOwn.call(entry, "catchLoc"), hasFinally = hasOwn.call(entry, "finallyLoc"); if (hasCatch && hasFinally) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } else if (hasCatch) { if (this.prev < entry.catchLoc) return handle(entry.catchLoc, !0); } else { if (!hasFinally) throw new Error("try statement without catch or finally"); if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc); } } } }, abrupt: function abrupt(type, arg) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) { var finallyEntry = entry; break; } } finallyEntry && ("break" === type || "continue" === type) && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc && (finallyEntry = null); var record = finallyEntry ? finallyEntry.completion : {}; return record.type = type, record.arg = arg, finallyEntry ? (this.method = "next", this.next = finallyEntry.finallyLoc, ContinueSentinel) : this.complete(record); }, complete: function complete(record, afterLoc) { if ("throw" === record.type) throw record.arg; return "break" === record.type || "continue" === record.type ? this.next = record.arg : "return" === record.type ? (this.rval = this.arg = record.arg, this.method = "return", this.next = "end") : "normal" === record.type && afterLoc && (this.next = afterLoc), ContinueSentinel; }, finish: function finish(finallyLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.finallyLoc === finallyLoc) return this.complete(entry.completion, entry.afterLoc), resetTryEntry(entry), ContinueSentinel; } }, "catch": function _catch(tryLoc) { for (var i = this.tryEntries.length - 1; i >= 0; --i) { var entry = this.tryEntries[i]; if (entry.tryLoc === tryLoc) { var record = entry.completion; if ("throw" === record.type) { var thrown = record.arg; resetTryEntry(entry); } return thrown; } } throw new Error("illegal catch attempt"); }, delegateYield: function delegateYield(iterable, resultName, nextLoc) { return this.delegate = { iterator: values(iterable), resultName: resultName, nextLoc: nextLoc }, "next" === this.method && (this.arg = undefined), ContinueSentinel; } }, exports; }
 
 function ownKeys(object, enumerableOnly) { var keys = Object.keys(object); if (Object.getOwnPropertySymbols) { var symbols = Object.getOwnPropertySymbols(object); enumerableOnly && (symbols = symbols.filter(function (sym) { return Object.getOwnPropertyDescriptor(object, sym).enumerable; })), keys.push.apply(keys, symbols); } return keys; }
@@ -48546,6 +48558,18 @@ function _defineProperty(obj, key, value) { if (key in obj) { Object.definePrope
 function asyncGeneratorStep(gen, resolve, reject, _next, _throw, key, arg) { try { var info = gen[key](arg); var value = info.value; } catch (error) { reject(error); return; } if (info.done) { resolve(value); } else { Promise.resolve(value).then(_next, _throw); } }
 
 function _asyncToGenerator(fn) { return function () { var self = this, args = arguments; return new Promise(function (resolve, reject) { var gen = fn.apply(self, args); function _next(value) { asyncGeneratorStep(gen, resolve, reject, _next, _throw, "next", value); } function _throw(err) { asyncGeneratorStep(gen, resolve, reject, _next, _throw, "throw", err); } _next(undefined); }); }; }
+
+function _toConsumableArray(arr) { return _arrayWithoutHoles(arr) || _iterableToArray(arr) || _unsupportedIterableToArray(arr) || _nonIterableSpread(); }
+
+function _nonIterableSpread() { throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
+
+function _unsupportedIterableToArray(o, minLen) { if (!o) return; if (typeof o === "string") return _arrayLikeToArray(o, minLen); var n = Object.prototype.toString.call(o).slice(8, -1); if (n === "Object" && o.constructor) n = o.constructor.name; if (n === "Map" || n === "Set") return Array.from(o); if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)) return _arrayLikeToArray(o, minLen); }
+
+function _iterableToArray(iter) { if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter); }
+
+function _arrayWithoutHoles(arr) { if (Array.isArray(arr)) return _arrayLikeToArray(arr); }
+
+function _arrayLikeToArray(arr, len) { if (len == null || len > arr.length) len = arr.length; for (var i = 0, arr2 = new Array(len); i < len; i++) { arr2[i] = arr[i]; } return arr2; }
 
 
 
@@ -48600,9 +48624,9 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
       return Object.values(this.drafts).some(function (value) {
         return value === null || value === void 0 ? void 0 : value.trim();
       }) || this.calls.some(function (call) {
-        var _this$assignments$cal;
+        var _this$assignments$cal, _this$assignments$cal2;
 
-        return ((_this$assignments$cal = _this.assignments[call.id]) === null || _this$assignments$cal === void 0 ? void 0 : _this$assignments$cal.selected) && Number(_this.assignments[call.id].selected) !== Number(call.assigned_to);
+        return ((_this$assignments$cal = _this.assignments[call.id]) === null || _this$assignments$cal === void 0 ? void 0 : (_this$assignments$cal2 = _this$assignments$cal.selected) === null || _this$assignments$cal2 === void 0 ? void 0 : _this$assignments$cal2.length) && !_this.sameAssignees(_this.assignments[call.id].selected, _this.callAssigneeIds(call));
       });
     },
     remarksLabel: function remarksLabel() {
@@ -48630,6 +48654,27 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
   },
   methods: {
     time: _callCenter__WEBPACK_IMPORTED_MODULE_1__.displayTime,
+    callAssigneeIds: function callAssigneeIds(call) {
+      var _call$assignees;
+
+      return (_call$assignees = call.assignees) !== null && _call$assignees !== void 0 && _call$assignees.length ? call.assignees.map(function (agent) {
+        return agent.id;
+      }) : call.assigned_to ? [call.assigned_to] : [];
+    },
+    assigneeNames: function assigneeNames(call) {
+      var _call$assignees2, _call$assignee;
+
+      return (_call$assignees2 = call.assignees) !== null && _call$assignees2 !== void 0 && _call$assignees2.length ? call.assignees.map(function (agent) {
+        return agent.name;
+      }).join(', ') : ((_call$assignee = call.assignee) === null || _call$assignee === void 0 ? void 0 : _call$assignee.name) || 'Unassigned';
+    },
+    sameAssignees: function sameAssignees(left, right) {
+      return JSON.stringify(_toConsumableArray(left).map(Number).sort(function (a, b) {
+        return a - b;
+      })) === JSON.stringify(_toConsumableArray(right).map(Number).sort(function (a, b) {
+        return a - b;
+      }));
+    },
     journeySummary: function journeySummary(call) {
       return [call.complaint_from_city || call.complaint_to_city ? "".concat(call.complaint_from_city || '—', " \u2192 ").concat(call.complaint_to_city || '—') : '', call.complaint_bus_time ? "Bus ".concat(call.complaint_bus_time) : '', call.complaint_seat_number ? "Seat ".concat(call.complaint_seat_number) : ''].filter(Boolean).join(' · ');
     },
@@ -48838,7 +48883,7 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
             switch (_context3.prev = _context3.next) {
               case 0:
                 _this4.assignments[call.id] = {
-                  selected: call.assigned_to || '',
+                  selected: _this4.callAssigneeIds(call),
                   agents: [],
                   loading: true,
                   error: '',
@@ -48861,9 +48906,11 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
 
               case 8:
                 state.agents = agents;
-                if (!agents.some(function (agent) {
-                  return Number(agent.id) === Number(state.selected);
-                })) state.selected = '';
+                state.selected = state.selected.filter(function (id) {
+                  return agents.some(function (agent) {
+                    return Number(agent.id) === Number(id);
+                  });
+                });
                 if (!agents.length) state.error = 'No eligible people are available for this complaint.';
                 _context3.next = 16;
                 break;
@@ -48896,15 +48943,14 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee4() {
         var _this5$drafts$call$id;
 
-        var state, _saved$assignee, saved;
-
+        var state, saved;
         return _regeneratorRuntime().wrap(function _callee4$(_context4) {
           while (1) {
             switch (_context4.prev = _context4.next) {
               case 0:
                 state = _this5.assignments[call.id];
 
-                if (!(!_this5.canAssign || _this5.saving || call.status === 'closed' || !(state !== null && state !== void 0 && state.selected) || Number(state.selected) === Number(call.assigned_to) || (_this5$drafts$call$id = _this5.drafts[call.id]) !== null && _this5$drafts$call$id !== void 0 && _this5$drafts$call$id.trim())) {
+                if (!(!_this5.canAssign || _this5.saving || call.status === 'closed' || !(state !== null && state !== void 0 && state.selected.length) || _this5.sameAssignees(state.selected, _this5.callAssigneeIds(call)) || (_this5$drafts$call$id = _this5.drafts[call.id]) !== null && _this5$drafts$call$id !== void 0 && _this5$drafts$call$id.trim())) {
                   _context4.next = 3;
                   break;
                 }
@@ -48919,14 +48965,15 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
                 _context4.prev = 7;
                 _context4.next = 10;
                 return (0,_callCenter__WEBPACK_IMPORTED_MODULE_1__.request)(_this5, 'post', "calls/".concat(call.id, "/assign-complaint"), {
-                  assigned_to: Number(state.selected),
-                  expected_assigned_to: call.assigned_to || null
+                  assigned_to_ids: state.selected.map(Number),
+                  expected_assigned_to: call.assigned_to || null,
+                  expected_assigned_to_ids: _this5.callAssigneeIds(call)
                 });
 
               case 10:
                 saved = _context4.sent;
                 delete _this5.assignments[call.id];
-                _this5.notice = "".concat(call.reference, " assigned to ").concat(((_saved$assignee = saved.assignee) === null || _saved$assignee === void 0 ? void 0 : _saved$assignee.name) || 'the selected person', ".");
+                _this5.notice = "".concat(call.reference, " assigned to ").concat(_this5.assigneeNames(saved), ".");
 
                 if (!(saved.can_view === false)) {
                   _context4.next = 21;
@@ -49275,7 +49322,8 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({
   props: {
     category: String,
-    disabled: Boolean
+    disabled: Boolean,
+    lookupScope: Object
   },
   emits: ['select', 'phone'],
   data: function data() {
@@ -117738,19 +117786,19 @@ var _hoisted_124 = {
 
 var _hoisted_125 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
   "for": "call-assignee"
-}, "Responsible person", -1
+}, "Responsible people", -1
 /* HOISTED */
 );
 
 var _hoisted_126 = ["disabled", "aria-invalid"];
+var _hoisted_127 = ["value"];
 
-var _hoisted_127 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
-  value: ""
-}, "Choose person", -1
+var _hoisted_128 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("small", {
+  "class": "cc-muted"
+}, "Search and select everyone responsible for this call.", -1
 /* HOISTED */
 );
 
-var _hoisted_128 = ["value"];
 var _hoisted_129 = {
   key: 0,
   "class": "cc-field-error"
@@ -117984,40 +118032,44 @@ var _hoisted_191 = {
   "class": "cc-card-header compact"
 };
 var _hoisted_192 = {
-  key: 0
-};
-var _hoisted_193 = {
   "class": "cc-muted"
 };
-var _hoisted_194 = {
+var _hoisted_193 = {
   key: 0,
   "class": "cc-muted"
 };
+var _hoisted_194 = {
+  key: 1
+};
 var _hoisted_195 = {
-  key: 1,
+  key: 2,
   "class": "cc-muted"
 };
 var _hoisted_196 = {
-  key: 2,
-  "class": "cc-work-note"
+  key: 3,
+  "class": "cc-muted"
 };
 var _hoisted_197 = {
   key: 4,
-  "class": "cc-muted"
+  "class": "cc-work-note"
 };
 var _hoisted_198 = {
+  key: 6,
+  "class": "cc-muted"
+};
+var _hoisted_199 = {
   "class": "cc-actions"
 };
-var _hoisted_199 = ["onClick", "disabled"];
 var _hoisted_200 = ["onClick", "disabled"];
-var _hoisted_201 = {
+var _hoisted_201 = ["onClick", "disabled"];
+var _hoisted_202 = {
   "class": "cc-pagination"
 };
-var _hoisted_202 = {
+var _hoisted_203 = {
   "class": "cc-actions"
 };
-var _hoisted_203 = ["disabled"];
 var _hoisted_204 = ["disabled"];
+var _hoisted_205 = ["disabled"];
 function render(_ctx, _cache, $props, $setup, $data, $options) {
   var _$data$editing, _$data$editing$agent, _$data$parentCall, _$data$parentCall2, _$data$parentCall3, _$data$selectedPassen, _$data$parentCall4, _$data$history, _$data$history2, _$data$editing2, _$data$editing2$audit;
 
@@ -118249,12 +118301,13 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.editable && $props.options.permissions.passenger_lookup && $data.form.category !== 'FU' && !($options.isSeatChange && $data.form.parent_call_id) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createBlock)(_component_PassengerLookup, {
     key: $data.lookupKey,
     category: $data.form.category,
+    "lookup-scope": $props.options.lookup_scope,
     disabled: $data.saving,
     onSelect: $options.selectPassenger,
     onPhone: $options.usePhone
   }, null, 8
   /* PROPS */
-  , ["category", "disabled", "onSelect", "onPhone"])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.fieldErrors.ticket_id || $data.fieldErrors.customer_id ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_49, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(($data.fieldErrors.ticket_id || $data.fieldErrors.customer_id)[0]), 1
+  , ["category", "lookup-scope", "disabled", "onSelect", "onPhone"])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.fieldErrors.ticket_id || $data.fieldErrors.customer_id ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_49, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(($data.fieldErrors.ticket_id || $data.fieldErrors.customer_id)[0]), 1
   /* TEXT */
   )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.form.customer_id || $data.form.ticket_id ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_50, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_51, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_$data$selectedPassen = $data.selectedPassenger) === null || _$data$selectedPassen === void 0 ? void 0 : _$data$selectedPassen.name) || $data.form.caller_name || 'Linked passenger'), 1
   /* TEXT */
@@ -118549,22 +118602,23 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   , _hoisted_101)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.form.category === 'C' || $data.needsFollowup ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_124, [_hoisted_125, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)(((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("select", {
     id: "call-assignee",
     "onUpdate:modelValue": _cache[31] || (_cache[31] = function ($event) {
-      return $data.form.assigned_to = $event;
+      return $data.form.assigned_to_ids = $event;
     }),
+    multiple: "",
     disabled: $data.saving || !$options.editable || !$props.options.permissions.assign_calls,
-    "aria-invalid": !!$data.fieldErrors.assigned_to
-  }, [_hoisted_127, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($props.options.agents, function (agent) {
+    "aria-invalid": !!($data.fieldErrors.assigned_to || $data.fieldErrors.assigned_to_ids)
+  }, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($options.assigneeOptions, function (agent) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
       key: agent.id,
       value: agent.id
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(agent.name) + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(agent.id === $props.options.current_user.id ? ' (me)' : ''), 9
     /* TEXT, PROPS */
-    , _hoisted_128);
+    , _hoisted_127);
   }), 128
   /* KEYED_FRAGMENT */
   ))], 8
   /* PROPS */
-  , _hoisted_126)), [[_directive_cc_select2], [vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.form.assigned_to]]), $data.fieldErrors.assigned_to ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_129, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.fieldErrors.assigned_to[0]), 1
+  , _hoisted_126)), [[_directive_cc_select2], [vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, $data.form.assigned_to_ids]]), _hoisted_128, $data.fieldErrors.assigned_to || $data.fieldErrors.assigned_to_ids ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_129, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(($data.fieldErrors.assigned_to_ids || $data.fieldErrors.assigned_to)[0]), 1
   /* TEXT */
   )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $data.needsFollowup ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_130, [_hoisted_131, (0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)((0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("input", {
     id: "call-callback",
@@ -118809,37 +118863,39 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.queue === 'callbacks_due' ? 'Future callbacks will appear here when due.' : 'Try another queue or record a new call.'), 1
   /* TEXT */
   )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)($data.loading ? [] : $data.calls, function (call) {
+    var _call$agent2, _call$passenger, _call$assignees;
+
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("article", {
       key: call.id,
       "class": "cc-work-item"
-    }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_191, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.reference) + " · " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.caller_name || call.caller_phone || 'Caller not recorded'), 1
+    }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_191, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.reference) + " · " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.categoryLabel(call.category)), 1
     /* TEXT */
     ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", {
       "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["cc-status", call.status])
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.statusLabel(call.status)), 3
     /* TEXT, CLASS */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", null, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)((0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.categoryLabel(call.category)), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_192, "Agent: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_call$agent2 = call.agent) === null || _call$agent2 === void 0 ? void 0 : _call$agent2.name) || 'Former agent') + " · Passenger: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_call$passenger = call.passenger) === null || _call$passenger === void 0 ? void 0 : _call$passenger.name) || call.caller_name || 'Not recorded') + " · Logged: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.time(call.called_at)), 1
     /* TEXT */
-    ), call.inquiry_topic ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_192, " · " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.topicLabel(call.inquiry_topic)), 1
+    ), call.caller_phone ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_193, "Phone: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.caller_phone), 1
     /* TEXT */
-    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_193, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.caller_phone || 'No phone recorded') + " · " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.time(call.called_at)), 1
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.inquiry_topic ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_194, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.topicLabel(call.inquiry_topic)), 1
     /* TEXT */
-    ), $options.seatChangeSummary(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_194, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.seatChangeSummary(call)), 1
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.seatChangeSummary(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_195, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.seatChangeSummary(call)), 1
     /* TEXT */
-    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.journeySummary(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_195, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.journeySummary(call)), 1
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.journeySummary(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_196, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.journeySummary(call)), 1
     /* TEXT */
-    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.remarks ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_196, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.remarks), 1
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.remarks ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_197, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.remarks), 1
     /* TEXT */
     )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.callback_at && call.status !== 'closed' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", {
-      key: 3,
+      key: 5,
       "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)({
         'cc-overdue': $options.isDue(call.callback_at)
       })
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.isDue(call.callback_at) ? 'Callback due' : 'Callback') + " · " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.time(call.callback_at)), 3
     /* TEXT, CLASS */
-    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.assignee ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_197, "Responsible: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.assignee.name), 1
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.assignee || (_call$assignees = call.assignees) !== null && _call$assignees !== void 0 && _call$assignees.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_198, "Responsible: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.assigneeNames(call)), 1
     /* TEXT */
-    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_198, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_199, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
       "class": "cc-button secondary small",
       onClick: function onClick($event) {
         return $options.openCall(call.id);
@@ -118847,7 +118903,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       disabled: $data.opening || $data.saving
     }, "Open", 8
     /* PROPS */
-    , _hoisted_199), $options.canFollowupCall(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+    , _hoisted_200), $options.canFollowupCall(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
       key: 0,
       "class": "cc-link",
       onClick: function onClick($event) {
@@ -118856,12 +118912,12 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       disabled: $data.saving || $data.opening
     }, "Follow up", 8
     /* PROPS */
-    , _hoisted_200)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]);
+    , _hoisted_201)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])]);
   }), 128
   /* KEYED_FRAGMENT */
-  )), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_201, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "Page " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.pagination.current_page) + " of " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.pagination.last_page || 1), 1
+  )), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_202, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, "Page " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.pagination.current_page) + " of " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.pagination.last_page || 1), 1
   /* TEXT */
-  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_202, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("div", _hoisted_203, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     "class": "cc-button secondary small",
     disabled: $data.loading || $data.pagination.current_page <= 1,
     onClick: _cache[46] || (_cache[46] = function ($event) {
@@ -118869,7 +118925,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, "Previous", 8
   /* PROPS */
-  , _hoisted_203), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+  , _hoisted_204), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
     "class": "cc-button secondary small",
     disabled: $data.loading || $data.pagination.current_page >= $data.pagination.last_page,
     onClick: _cache[47] || (_cache[47] = function ($event) {
@@ -118877,7 +118933,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, "Next", 8
   /* PROPS */
-  , _hoisted_204)])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)], 2
+  , _hoisted_205)])])])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)], 2
   /* CLASS */
   )]);
 }
@@ -119694,32 +119750,28 @@ var _hoisted_26 = {
   "class": "cc-muted"
 };
 var _hoisted_27 = {
-  "class": "cc-complaint-text"
-};
-var _hoisted_28 = {
+  key: 1,
   "class": "cc-muted"
 };
-var _hoisted_29 = ["disabled", "aria-expanded", "onClick"];
-var _hoisted_30 = ["onSubmit"];
-var _hoisted_31 = ["for"];
-var _hoisted_32 = {
+var _hoisted_28 = {
+  "class": "cc-complaint-text"
+};
+var _hoisted_29 = {
+  "class": "cc-muted"
+};
+var _hoisted_30 = ["disabled", "aria-expanded", "onClick"];
+var _hoisted_31 = ["onSubmit"];
+var _hoisted_32 = ["for"];
+var _hoisted_33 = {
   key: 0,
   "class": "cc-muted",
   role: "status"
 };
-var _hoisted_33 = {
+var _hoisted_34 = {
   key: 1,
   "class": "cc-search-row"
 };
-var _hoisted_34 = ["id", "onUpdate:modelValue", "disabled"];
-
-var _hoisted_35 = /*#__PURE__*/(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
-  value: "",
-  disabled: ""
-}, "Choose person", -1
-/* HOISTED */
-);
-
+var _hoisted_35 = ["id", "onUpdate:modelValue", "disabled"];
 var _hoisted_36 = ["value"];
 var _hoisted_37 = ["disabled"];
 var _hoisted_38 = {
@@ -119733,15 +119785,15 @@ var _hoisted_39 = {
 };
 var _hoisted_40 = ["onClick"];
 var _hoisted_41 = {
-  key: 2,
-  "class": "cc-muted"
-};
-var _hoisted_42 = {
   key: 3,
   "class": "cc-muted"
 };
-var _hoisted_43 = {
+var _hoisted_42 = {
   key: 4,
+  "class": "cc-muted"
+};
+var _hoisted_43 = {
+  key: 5,
   "class": "cc-complaint-update",
   "aria-label": "Latest complaint update"
 };
@@ -119958,7 +120010,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(_ctx.search ? 'Try a different reference, name or phone.' : _ctx.mode === 'open' ? 'Complaints recorded in the call log appear here automatically.' : 'Closed complaints and their remarks will appear here.'), 1
   /* TEXT */
   )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(_ctx.loading || _ctx.error ? [] : _ctx.calls, function (call) {
-    var _call$agent, _call$assignee, _ctx$drafts$call$id, _ctx$drafts$call$id2, _call$latest_complain, _ctx$histories$call$i, _ctx$histories$call$i2, _ctx$histories$call$i3, _ctx$histories$call$i4, _ctx$histories$call$i5, _ctx$drafts$call$id3, _ctx$drafts$call$id4;
+    var _call$agent, _call$passenger, _ctx$drafts$call$id, _ctx$drafts$call$id2, _call$latest_complain, _ctx$histories$call$i, _ctx$histories$call$i2, _ctx$histories$call$i3, _ctx$histories$call$i4, _ctx$histories$call$i5, _ctx$drafts$call$id3, _ctx$drafts$call$id4;
 
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("article", {
       key: call.id,
@@ -119972,17 +120024,17 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       "class": (0,vue__WEBPACK_IMPORTED_MODULE_0__.normalizeClass)(["cc-status", call.status])
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.status === 'closed' ? 'Closed' : 'Open'), 3
     /* TEXT, CLASS */
-    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_25, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.caller_phone || 'No phone recorded') + " · " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.time(call.called_at)), 1
+    )]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_25, "Added " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.time(call.called_at)) + " by " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_call$agent = call.agent) === null || _call$agent === void 0 ? void 0 : _call$agent.name) || 'Former agent') + " · Passenger: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_call$passenger = call.passenger) === null || _call$passenger === void 0 ? void 0 : _call$passenger.name) || call.caller_name || 'Not recorded'), 1
     /* TEXT */
-    ), $options.journeySummary(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_26, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.journeySummary(call)), 1
+    ), call.caller_phone ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_26, "Phone: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.caller_phone), 1
     /* TEXT */
-    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_27, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.remarks || 'No complaint description recorded.'), 1
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), $options.journeySummary(call) ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_27, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.journeySummary(call)), 1
     /* TEXT */
-    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_28, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Recorded by " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_call$agent = call.agent) === null || _call$agent === void 0 ? void 0 : _call$agent.name) || '—'), 1
+    )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_28, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.remarks || 'No complaint description recorded.'), 1
     /* TEXT */
-    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("span", null, " · Responsible: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_call$assignee = call.assignee) === null || _call$assignee === void 0 ? void 0 : _call$assignee.name) || 'Unassigned'), 1
+    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_29, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)("Responsible: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.assigneeNames(call)) + " ", 1
     /* TEXT */
-    ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createTextVNode)(), $options.canAssign && call.status !== 'closed' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
+    ), $options.canAssign && call.status !== 'closed' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
       key: 0,
       type: "button",
       "class": "cc-link",
@@ -119993,23 +120045,24 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
       }
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(_ctx.assignments[call.id] ? 'Cancel change' : 'Change'), 9
     /* TEXT, PROPS */
-    , _hoisted_29)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), _ctx.assignments[call.id] ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("form", {
-      key: 1,
+    , _hoisted_30)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), _ctx.assignments[call.id] ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("form", {
+      key: 2,
       "class": "cc-complaint-assignment",
       onSubmit: (0,vue__WEBPACK_IMPORTED_MODULE_0__.withModifiers)(function ($event) {
         return $options.assignComplaint(call);
       }, ["prevent"])
     }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("label", {
       "for": 'complaint-assignee-' + call.id
-    }, "Responsible person", 8
+    }, "Responsible people", 8
     /* PROPS */
-    , _hoisted_31), _ctx.assignments[call.id].loading ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_32, "Loading people…")) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_33, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)(((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("select", {
+    , _hoisted_32), _ctx.assignments[call.id].loading ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_33, "Loading people…")) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_34, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.withDirectives)(((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("select", {
       id: 'complaint-assignee-' + call.id,
       "onUpdate:modelValue": function onUpdateModelValue($event) {
         return _ctx.assignments[call.id].selected = $event;
       },
+      multiple: "",
       disabled: !!_ctx.saving || !_ctx.assignments[call.id].agents.length
-    }, [_hoisted_35, ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(_ctx.assignments[call.id].agents, function (agent) {
+    }, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(_ctx.assignments[call.id].agents, function (agent) {
       return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("option", {
         key: agent.id,
         value: agent.id
@@ -120020,10 +120073,10 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     /* KEYED_FRAGMENT */
     ))], 8
     /* PROPS */
-    , _hoisted_34)), [[_directive_cc_select2], [vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, _ctx.assignments[call.id].selected]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
+    , _hoisted_35)), [[_directive_cc_select2], [vue__WEBPACK_IMPORTED_MODULE_0__.vModelSelect, _ctx.assignments[call.id].selected]]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
       type: "submit",
       "class": "cc-button small",
-      disabled: !!_ctx.saving || !_ctx.assignments[call.id].selected || Number(_ctx.assignments[call.id].selected) === Number(call.assigned_to) || !!((_ctx$drafts$call$id = _ctx.drafts[call.id]) !== null && _ctx$drafts$call$id !== void 0 && _ctx$drafts$call$id.trim())
+      disabled: !!_ctx.saving || !_ctx.assignments[call.id].selected.length || $options.sameAssignees(_ctx.assignments[call.id].selected, $options.callAssigneeIds(call)) || !!((_ctx$drafts$call$id = _ctx.drafts[call.id]) !== null && _ctx$drafts$call$id !== void 0 && _ctx$drafts$call$id.trim())
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(_ctx.saving === call.id && _ctx.savingAction === 'assign' ? 'Assigning…' : 'Assign'), 9
     /* TEXT, PROPS */
     , _hoisted_37)])), (_ctx$drafts$call$id2 = _ctx.drafts[call.id]) !== null && _ctx$drafts$call$id2 !== void 0 && _ctx$drafts$call$id2.trim() ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_38, "Save your remarks before assigning.")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.assignments[call.id].error ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_39, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(_ctx.assignments[call.id].error), 1
@@ -120039,7 +120092,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     /* PROPS */
     , _hoisted_40)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)], 40
     /* PROPS, HYDRATE_EVENTS */
-    , _hoisted_30)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.external_reference ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_41, "Reference: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.external_reference), 1
+    , _hoisted_31)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.external_reference ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_41, "Reference: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(call.external_reference), 1
     /* TEXT */
     )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.callback_at && call.status !== 'closed' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_42, "Callback: " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.time(call.callback_at)), 1
     /* TEXT */
@@ -120048,7 +120101,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     ), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("p", _hoisted_46, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($options.time(call.latest_complaint_update.created_at)) + " · " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_call$latest_complain = call.latest_complaint_update.actor) === null || _call$latest_complain === void 0 ? void 0 : _call$latest_complain.name) || 'Former agent'), 1
     /* TEXT */
     )])) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), call.complaint_history_count ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
-      key: 5,
+      key: 6,
       type: "button",
       "class": "cc-link",
       "aria-expanded": !!_ctx.historyOpen[call.id],
@@ -120059,18 +120112,22 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(_ctx.historyOpen[call.id] ? 'Hide history' : 'View history'), 9
     /* TEXT, PROPS */
     , _hoisted_47)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.historyOpen[call.id] ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("section", {
-      key: 6,
+      key: 7,
       id: 'complaint-history-' + call.id,
       "class": "cc-complaint-history",
       "aria-label": "Complaint history"
     }, [(_ctx$histories$call$i = _ctx.histories[call.id]) !== null && _ctx$histories$call$i !== void 0 && _ctx$histories$call$i.items.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("ol", _hoisted_49, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(_ctx.histories[call.id].items, function (entry) {
-      var _entry$from_assignee, _entry$to_assignee, _entry$actor;
+      var _entry$from_assignees, _entry$from_assignee, _entry$to_assignees, _entry$to_assignee, _entry$actor;
 
       return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("li", {
         key: entry.id
       }, [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("strong", null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(entry.kind === 'assignment' ? 'Responsibility changed' : entry.kind === 'follow_up' ? 'Follow-up call · ' + entry.reference : entry.kind === 'closed' ? 'Closed — closing remarks' : 'Update'), 1
       /* TEXT */
-      ), entry.kind === 'assignment' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_50, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_entry$from_assignee = entry.from_assignee) === null || _entry$from_assignee === void 0 ? void 0 : _entry$from_assignee.name) || 'Unassigned') + " → " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_entry$to_assignee = entry.to_assignee) === null || _entry$to_assignee === void 0 ? void 0 : _entry$to_assignee.name) || 'Unassigned'), 1
+      ), entry.kind === 'assignment' ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_50, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_entry$from_assignees = entry.from_assignees) === null || _entry$from_assignees === void 0 ? void 0 : _entry$from_assignees.map(function (person) {
+        return person.name;
+      }).join(', ')) || ((_entry$from_assignee = entry.from_assignee) === null || _entry$from_assignee === void 0 ? void 0 : _entry$from_assignee.name) || 'Unassigned') + " → " + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(((_entry$to_assignees = entry.to_assignees) === null || _entry$to_assignees === void 0 ? void 0 : _entry$to_assignees.map(function (person) {
+        return person.name;
+      }).join(', ')) || ((_entry$to_assignee = entry.to_assignee) === null || _entry$to_assignee === void 0 ? void 0 : _entry$to_assignee.name) || 'Unassigned'), 1
       /* TEXT */
       )) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_51, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(entry.remarks || 'No conversation notes recorded.'), 1
       /* TEXT */
@@ -120313,7 +120370,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
   /* HYDRATE_EVENTS */
   ), _ctx.error ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_11, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)(_ctx.error), 1
   /* TEXT */
-  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.searched && !_ctx.passengers.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_12, "No matching passenger. You can still save this call.")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.passengers.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_13, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(_ctx.passengers, function (passenger) {
+  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.searched && !_ctx.passengers.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("p", _hoisted_12, "No matching passenger" + (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($props.lookupScope && (!$props.lookupScope.all_terminals || !$props.lookupScope.all_routes) ? ' within your permitted terminals and routes' : '') + ". You can still save this call.", 1
+  /* TEXT */
+  )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.passengers.length ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("div", _hoisted_13, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(true), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(_ctx.passengers, function (passenger) {
     return (0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("article", {
       key: passenger.id,
       "class": "cc-passenger"
