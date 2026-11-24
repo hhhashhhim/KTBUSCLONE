@@ -216,4 +216,22 @@ class DirectStockTest extends TestCase
         $this->assertSame(0, PurchaseOrder::count());
         $this->assertEquals(100, Product::find(1)->avg_price);
     }
+
+    public function test_grn_and_sin_prints_return_branded_pdf_documents(): void
+    {
+        Schema::create('users', function (Blueprint $t) { $t->id(); $t->string('name'); $t->softDeletes(); });
+        DB::table('users')->insert(['id' => 9, 'name' => 'Stock operator']);
+        $this->save('inward', $this->purchase());
+        $this->save('outward', $this->issue());
+        $grn = app(\App\Http\Controllers\Inventory\StockInwardController::class)->grnPDF(Request::create('/', 'POST', ['inward_id' => GoodReceiveNote::first()->id]));
+        $sin = app(\App\Http\Controllers\Inventory\StockOutwardController::class)->sinPDF(Request::create('/', 'POST', ['outward_id' => StoreIssuanceNote::first()->id]));
+        foreach (['grn' => $grn, 'sin' => $sin] as $name => $response) {
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+            $this->assertStringStartsWith('inline;', $response->headers->get('Content-Disposition'));
+            $this->assertStringStartsWith('%PDF-', $response->getContent());
+            $this->assertStringContainsString('/Subtype /Image', $response->getContent(), 'The logo is embedded');
+            if ($directory = getenv('INVENTORY_PDF_PREVIEW_DIR')) file_put_contents($directory . '/' . $name . '.pdf', $response->getContent());
+        }
+    }
 }

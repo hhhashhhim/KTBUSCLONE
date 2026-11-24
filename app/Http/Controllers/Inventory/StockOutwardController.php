@@ -13,10 +13,10 @@ use App\Models\Inventory\StoreIssuanceNote;
 use App\Models\Inventory\StoreIssuanceNoteDetail;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use App\Support\Pdf\InventoryDocumentPdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use TCPDF;
 
 class StockOutwardController extends Controller
 {
@@ -251,26 +251,13 @@ class StockOutwardController extends Controller
         $mr = MaterialRequest::with(['details.product', 'requestedByUser'])
             ->find($outward->mr_id);
 
-        // Use TCPDF directly
-        $pdf = new \TCPDF('P', 'mm', 'A4', true, 'UTF-8', false);
-        $pdf->setPrintHeader(false);
-        $pdf->setPrintFooter(true);
+        $pdf = new InventoryDocumentPdf('Store Issuance Note (SIN)', 'SIN #' . $outward->id,
+            Auth::user()->name ?? 'System', now('Asia/Karachi')->format('d-M-Y h:i A'));
         $pdf->AddPage();
-
-        // Logo
-        $logoPath = public_path('assets/img/kt-logo.jpg');
-        if (file_exists($logoPath)) {
-            $pdf->Image($logoPath, 10, 12, 25);
-        }
-
-        // Title
-        $pdf->SetFont('helvetica', 'B', 14);
-        $pdf->Cell(0, 10, 'Stock Outward Details', 0, 1, 'C');
-        $pdf->Ln(10);
 
         // Meta Info
         $pdf->SetFont('helvetica', '', 11);
-        $pdf->MultiCell(0, 6, "Invoice #: {$outward->id}", 0, 'L');
+        $pdf->MultiCell(0, 6, "SIN #: {$outward->id}   |    MR #: {$outward->mr_id}", 0, 'L');
         $pdf->MultiCell(0, 6, "Date: " . date('d-M-Y h:i A', strtotime($outward->created_at)), 0, 'L');
         $pdf->MultiCell(0, 6, "Requested By: " . ($mr?->requestedByUser?->name ?? '-'), 0, 'L');
 
@@ -295,8 +282,8 @@ class StockOutwardController extends Controller
         EOD;
 
         foreach ($outward->details as $i => $detail) {
-            $productName = $detail->product->name ?? 'N/A';
-            $busNumber = $detail->bus_id ? ($detail->bus->bus_number ?? 'N/A') : 'Direct store';
+            $productName = htmlspecialchars($detail->product->name ?? 'N/A', ENT_QUOTES, 'UTF-8');
+            $busNumber = htmlspecialchars($detail->bus_id ? ($detail->bus->bus_number ?? 'N/A') : 'Direct store', ENT_QUOTES, 'UTF-8');
             $qty = $detail->qty ?? 0;
             $outwardTable .= "<tr align='center'>
                 <td>" . ($i + 1) . "</td>
@@ -313,30 +300,10 @@ class StockOutwardController extends Controller
 
         $pdf->writeHTML($outwardTable, true, false, false, false, '');
 
-        // Watermark
-        $pdf->SetAlpha(0.1);
-        $pdf->StartTransform();
-        $pdf->Rotate(45, 105, 148);
-        $pdf->SetFont('helvetica', 'B', 50);
-        $pdf->Text(20, 150, 'Kainat Travels');
-        $pdf->StopTransform();
-        $pdf->SetAlpha(1);
-
         // Output the PDF
-        return $pdf->Output("Outward_Invoice_{$outward->id}.pdf", 'I');
-    }
-}
-require_once(public_path() . '/assets/tcpdf/tcpdf.php');
-class StockOutwardPDF extends TCPDF
-{
-    public function Header() {}
-    public function Footer()
-    {
-        $this->SetY(-12); // Distance from bottom
-        $this->SetFont('helvetica', 'UB', 10);
-        $printDate = date('d-m-Y h:i A');
-        $printedBy = auth()->check() ? auth()->user()->name : 'System';
-        $footerText = "Printed by: $printedBy | Printed on: $printDate | Developed by SARZONE";
-        $this->Cell(0, 10, $footerText, 0, false, 'C');
+        return response($pdf->Output('', 'S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Outward_Invoice_' . $outward->id . '.pdf"',
+        ]);
     }
 }
