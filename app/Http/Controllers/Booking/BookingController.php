@@ -334,6 +334,9 @@ class BookingController extends Controller
         ], [
             'discount.min' => 'Discount cannot be a negative amount.',
         ]);
+        if (!isset($request->rc_flag)) {
+            $request->merge(['terminalId' => \App\Support\BookingTerminalContext::resolve($request->terminalId)->id]);
+        }
         /*
         * Validation Types on Ticket Must be
         * 1) Target => Same ticket for same departure and designation must not be same
@@ -1167,11 +1170,11 @@ class BookingController extends Controller
         }
         $user = Auth::user();
         $companyId = $user->company_id;
-        $terminalId = $request->terminal ?? $user->terminal_id;
-        $userTerminalId = $user->terminal_id;
+        $terminal = \App\Support\BookingTerminalContext::resolve($request->terminal);
+        $terminalId = $terminal->id;
 
         $visibleScheduleIds = ScheduleTerminalVisibility::where(["company_id" => $companyId, "terminal_id" => $terminalId, "visibility" => 1])->pluck("schedule_id");
-        $advanceBookingDays = Terminal::where("id", $userTerminalId)->value("advance_booking");
+        $advanceBookingDays = $terminal->advance_booking;
 
         // Read the synced upcoming copy when covered; keep historical/future fallback.
         // Only schedule discovery uses the copy. Seat state and booking writes stay live.
@@ -1191,7 +1194,7 @@ class BookingController extends Controller
         $routeIds = $allSchedules->pluck('schedule.route_id')->filter()->unique()->values();
 
         $terminalTimes = TerminalTimeDifference::where('company_id', $companyId)
-            ->where('terminal_id', $userTerminalId)
+            ->where('terminal_id', $terminalId)
             ->whereIn('route_id', $routeIds)
             ->get()
             ->keyBy('route_id');
@@ -1546,7 +1549,7 @@ class BookingController extends Controller
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
-        $seats = Terminal::where('id', $request->terminal_id)->value('available_seats');
+        $seats = \App\Support\BookingTerminalContext::resolve($request->terminal_id)->available_seats;
         if (!is_null($seats) && Auth::user()->check_allowed_seats == 1) {
             if (strpos($seats, '-') !== false) {
                 $rangeSeats = explode("|", str_replace(',', '|', $seats));
@@ -1581,6 +1584,7 @@ class BookingController extends Controller
             echo "Error";
             return [];
         }
+        $request->merge(['dropTerminal' => \App\Support\BookingTerminalContext::resolve($request->dropTerminal)->id]);
         $detailQuery = ScheduleDetail::with("bus_class:id,name,seat_map")->where([
             'company_id' => Auth::user()->company_id,
             'schedule_id' => $request->id,
@@ -2925,10 +2929,13 @@ class BookingController extends Controller
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
+        $terminalId = \App\Support\BookingTerminalContext::resolve($request->dropTerminal)->id;
         return Schedule::with(['surcharge' => function ($q) {
             $q->where('is_active', 1);
-        }])->with(['discount' => function ($q) {
-            $q->where('is_active', 1);
+        }])->with(['discount' => function ($q) use ($terminalId) {
+            $q->where('is_active', 1)->whereHas('discount_terminals', function ($terminals) use ($terminalId) {
+                $terminals->where('terminal_id', $terminalId);
+            });
         }])->where(['id' => $request->schedule_id, 'company_id' => Auth::user()->company_id])->first(['id', 'discount_id', 'surcharge_id']);
     }
 
@@ -2938,8 +2945,9 @@ class BookingController extends Controller
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
-        $schedule = Schedule::where('id', $request->id)->where('company_id', Auth::user()->company_id)->first();
-        return $terminalDiscount = TerminalDiscount::where(["terminal_id" => $request->dropTerminal ?? 0, "route_id" => $schedule->route_id])->where('start_date', '<=', $request->date)
+        $terminalId = \App\Support\BookingTerminalContext::resolve($request->dropTerminal)->id;
+        $schedule = Schedule::where('id', $request->id)->where('company_id', Auth::user()->company_id)->firstOrFail();
+        return $terminalDiscount = TerminalDiscount::where(["terminal_id" => $terminalId, "route_id" => $schedule->route_id])->where('start_date', '<=', $request->date)
             ->where('end_date', '>=', $request->date)->first();
     }
 
