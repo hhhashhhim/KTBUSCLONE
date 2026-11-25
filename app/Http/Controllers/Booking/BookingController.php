@@ -323,6 +323,9 @@ class BookingController extends Controller
     }
     public function store(Request $request)
     {
+        if (isset($request->rc_flag) || $request->flag == 1 || $request->type !== 'advance booking') {
+            \App\Support\BookingPermissions::authorizeBooking();
+        }
         \Log::info('booking request discount debug', $request->all());
 
         if (!checkForSubmenu("bookings")) {
@@ -335,6 +338,7 @@ class BookingController extends Controller
             'discount.min' => 'Discount cannot be a negative amount.',
         ]);
         if (!isset($request->rc_flag)) {
+            $request->validate(['type' => ['required', 'in:booked,advance booking']]);
             $request->merge(['terminalId' => \App\Support\BookingTerminalContext::resolve($request->terminalId)->id]);
         }
         /*
@@ -879,6 +883,7 @@ class BookingController extends Controller
 
     private function singleReschedule($request)
     {
+        \App\Support\BookingPermissions::authorizeBooking();
         if (!checkPermissionButtons("reschedule-seats")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
@@ -2975,6 +2980,7 @@ class BookingController extends Controller
     public
     function revertOverIssueSeat(Request $request)
     {
+        \App\Support\BookingPermissions::authorizeBooking();
         if (!checkPermissionButtons("overissue-seat")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }

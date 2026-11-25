@@ -16,9 +16,17 @@ class Role extends Model
     protected $casts = [
         'permissions' => 'array'
     ];
+    public function getPermissionsAttribute($value)
+    {
+        return \App\Support\BookingPermissions::normalize(
+            is_array($value) ? $value : (json_decode($value ?? '[]', true) ?: []),
+            \App\Support\CallCenterPermissions::isAdminRole($this->name)
+        );
+    }
     protected static function booted()
     {
         static::saving(function ($role) {
+            $role->permissions = $role->permissions ?? [];
             if (\App\Support\CallCenterPermissions::isAdminRole($role->name)) {
                 $role->permissions = \App\Support\MobileAppPermissions::forCompanyAdmin(\App\Support\CallCenterPermissions::forCompanyAdmin($role->permissions ?? []));
             }

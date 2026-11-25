@@ -76,7 +76,10 @@ class RoleController extends Controller
             if (\App\Support\CallCenterPermissions::isAdminRole($role->name)) {
                 $modules = \App\Support\MobileAppPermissions::forCompanyAdmin(\App\Support\CallCenterPermissions::forCompanyAdmin($modules));
             }
-            $modules = $this->stripUserWisePermissions($this->addMissingPermissions($modules));
+            $modules = \App\Support\BookingPermissions::normalize(
+                $this->stripUserWisePermissions($this->addMissingPermissions($modules)),
+                \App\Support\CallCenterPermissions::isAdminRole($role->name)
+            );
 
             return response()->json([
                 'role' => $role,
