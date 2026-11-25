@@ -288,11 +288,12 @@
                                                         </div>
                                                     </div>
                                                     <div :class="!checkForSubmenuButtons('terminal-id') ? 'col-md-4' : 'col-md-4'"
-                                                        v-if="checkForSubmenuButtons('advance-booking')"
+                                                        v-if="!canBookTickets || checkForSubmenuButtons('advance-booking')"
                                                         class="align-self-center">
                                                         <div class="custom-control custom-checkbox">
                                                             <input type="checkbox" class="custom-control-input"
                                                                 id="bookingTypeCheckBox"
+                                                                :disabled="!canBookTickets"
                                                                 v-bind:checked="addForm.type == 'advance booking'"
                                                                 @click="changeType($event)" value="advance booking"
                                                                 name="bookingType">
@@ -384,12 +385,13 @@
                                                     v-on:click="add()" :disabled="bookingLoading"
                                                     v-on:keyup.enter="add()">
                                                     {{
-                                                        this.addForm.type == 'advance booking' ? 'Reserved Seat' :
+                                                        !canBookTickets || this.addForm.type == 'advance booking' ? 'Reserve Seat' :
                                                             'Generate Ticket'
                                                     }}
                                                 </button>
                                             </div>
                                             <div class="text-center mb-2">
+                                                <p v-if="!canBookTickets" class="text-info mb-2" role="status">Reservation-only access. An authorized user must confirm payment and book the ticket.</p>
                                                 <a v-if="checkForSubmenuButtons('drop-schedule') && !hideDivButtonsDrop"
                                                     href="#" class="btn btn-outline-secondary mr-1 btn-sm"
                                                     @click="revertDropSchedule()" :disabled="revertScheduleButton">
@@ -891,7 +893,7 @@
                                                         v-if="checkForSubmenuButtons('duplicate-ticket')"
                                                         @click="duplicateTicket(singleSeat)">Duplicate Ticket
                                                     </button>
-                                                    <button @click="revertOverIssueFunction(singleSeat)" type="button"
+                                                    <button v-if="canBookTickets" @click="revertOverIssueFunction(singleSeat)" type="button"
                                                         class="btn btn-info ml-2" :disabled="loadingRevertButton">{{
                                                             loadingRevertButton ? 'Loading...' : 'Revert Over Issue'
                                                         }}
@@ -1706,7 +1708,7 @@
                             <div class="row mb-3">
                                 <div class="col-md-12">
                                     <button type="button" class=" shadow-style btn btn-primary ml-2"
-                                        v-if="this.allRescheduleButton && checkForSubmenuButtons('reschedule-seats')"
+                                        v-if="canBookTickets && this.allRescheduleButton && checkForSubmenuButtons('reschedule-seats')"
                                         @click="allRescheduleData(); this.rescheduleData.rescheduleSchedule = 0; this.seatMapReschedule = false">Reschedule
                                         All
                                     </button>
@@ -1816,7 +1818,7 @@
                                                         @click="passDataToEltModel(innerItem)">
                                                         Add ELT
                                                     </button>
-                                                    <button v-if="checkForSubmenuButtons('reschedule-seats')"
+                                                    <button v-if="canBookTickets && checkForSubmenuButtons('reschedule-seats')"
                                                         type="button" class="btn btn-primary ml-2"
                                                         @click="passDataToRescheduleModel(innerItem); this.rescheduleData.rescheduleSchedule = 0; this.seatMapReschedule = false">Reschedule
                                                     </button>
@@ -2038,6 +2040,7 @@
 </template>
 
 <script>
+import { canBookTickets } from '../../helpers/bookingPermissions';
 import Add from "../../components/Add.vue";
 import Edit from "../../components/Edit.vue";
 import Delete from "../../components/Delete.vue";
@@ -2547,6 +2550,11 @@ export default {
         },
 
         changeType: function (e) {
+            if (!this.canBookTickets) {
+                this.addForm.type = 'advance booking';
+                e.target.checked = true;
+                return;
+            }
             if (e.target.checked) {
                 this.addForm.type = 'advance booking';
             } else {
@@ -4241,6 +4249,9 @@ export default {
 
         // update Form After  advanced Booked seat
         async updateBookedSeat(data) {
+            if (!this.canBookTickets && data.type === 'advance booking') {
+                return swal({ title: 'Reservation only', text: 'Ask an authorized user to confirm this reservation.', icon: 'info' });
+            }
             if (this.runUpdateFun == true) {
                 if (data.type == 'advance booking' && data.type != 0 && data.type != 'booked') {
                     let index = this.advanceSeat.indexOf(data.seatNo);
@@ -4449,6 +4460,12 @@ export default {
         ,
 
         async add() {
+            if (!this.canBookTickets) {
+                if (this.addForm.flag == 1 || this.addForm.alreadyBookedId?.length) {
+                    return swal({ title: 'Reservation only', text: 'Ask an authorized user to confirm this reservation.', icon: 'info' });
+                }
+                this.addForm.type = 'advance booking';
+            }
             if (this.addForm.departureCity == 0) {
                 return swal({
                     title: "Required!",
@@ -5820,6 +5837,12 @@ export default {
     },
 
     watch: {
+        canBookTickets: {
+            immediate: true,
+            handler(allowed) {
+                if (!allowed) this.addForm.type = 'advance booking';
+            },
+        },
         hasAnySeatSelected(val) {
             if (!val) {
                 // Reset discount
@@ -5840,6 +5863,9 @@ export default {
     },
 
     computed: {
+        canBookTickets() {
+            return canBookTickets(this.$store.state.user, this.$store.state.permissions);
+        },
         disabledOptions() {
             const now = new Date();
             return this.allSchedules.filter(option => new Date(option.departure_date + ' ' + option.departure_time) < now);
