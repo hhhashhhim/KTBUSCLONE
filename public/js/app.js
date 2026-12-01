@@ -64053,6 +64053,7 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
       linkFormID: "link_add",
       editLinkFormID: "editLinking_form",
       formID: "maintenance_add",
+      maintenanceSaving: false,
       readingFormID: "reading_update",
       loading: false,
       checkDisable: false,
@@ -64167,6 +64168,10 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
                 fleetRes = _context.sent;
 
                 if (fleetRes.status === 200) {
+                  if ($.fn.dataTable.isDataTable('#maintenance_table')) {
+                    $('#maintenance_table').DataTable().destroy();
+                  }
+
                   _this.mainData = fleetRes.data.mainData;
                   _this.fleets = fleetRes.data.busDrop;
                   _this.parts = fleetRes.data.partDrop;
@@ -64174,15 +64179,18 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
                   _this.partData = fleetRes.data.partChart;
                 }
 
-                setTimeout(function () {
+                _context.next = 6;
+                return _this.$nextTick();
+
+              case 6:
+                if (!$.fn.dataTable.isDataTable('#maintenance_table')) {
                   $('#maintenance_table').DataTable({
                     ordering: false
                   });
-                }, 300); // ✅ Close modal after reload
+                } // Fetching data must not dismiss a form the user is currently editing.
 
-                $(".modal").modal('hide');
 
-              case 6:
+              case 7:
               case "end":
                 return _context.stop();
             }
@@ -64194,6 +64202,22 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
       if (percentage >= 20) return "bg-success";
       return "bg-danger"; // Critical
     },
+    resetMaintenanceForm: function resetMaintenanceForm() {
+      var data = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : null;
+      var type = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : '';
+      this.postData.maintenanceType = type;
+      this.postData.fleetId = data ? data.bus_id : '';
+      this.postData.partId = data ? data.part_id : '';
+      this.postData.currentReading = "";
+      this.postData.amount = "";
+      this.postData.companyPaid = "";
+      this.postData.evidence = "";
+      this.postData.detail = "";
+      this.postData.days = "";
+      this.postData.date = "";
+      $("#imageField").val('');
+      this.checkDisable = !!data;
+    },
     dueMaintenanceFrom: function dueMaintenanceFrom(data, type) {
       var _this2 = this;
 
@@ -64202,22 +64226,25 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
           while (1) {
             switch (_context2.prev = _context2.next) {
               case 0:
-                _this2.postData.maintenanceType = type;
-                _this2.postData.fleetId = data ? data.bus_id : '';
-                _this2.postData.partId = data ? data.part_id : '';
-                _this2.postData.currentReading = "";
-                _this2.postData.amount = "";
-                _this2.postData.companyPaid = "";
-                _this2.postData.evidence = "";
-                _this2.postData.detail = "";
-                $("#imageField").val('');
-                _this2.checkDisable = !!data; // no showDaysInput / showDateInput logic anymore
+                if (!_this2.maintenanceSaving) {
+                  _context2.next = 2;
+                  break;
+                }
 
-                _this2.$nextTick(function () {
-                  $('#maintenance_add').modal('show');
-                });
+                return _context2.abrupt("return");
 
-              case 11:
+              case 2:
+                _this2.resetMaintenanceForm(data, type); // One owner for opening: a Bootstrap data-toggle on the same button
+                // can toggle this dialog back off after Vue's nextTick opens it.
+
+
+                _context2.next = 5;
+                return _this2.$nextTick();
+
+              case 5:
+                $('#maintenance_add').modal('show');
+
+              case 6:
               case "end":
                 return _context2.stop();
             }
@@ -64649,103 +64676,105 @@ function _asyncToGenerator(fn) { return function () { var self = this, args = ar
       var _this12 = this;
 
       return _asyncToGenerator( /*#__PURE__*/_regeneratorRuntime().mark(function _callee12() {
-        var config, formData, res;
+        var saved, config, formData, _i, _arr, field, res, _res$data, _res$data2, _res$data3, errors;
+
         return _regeneratorRuntime().wrap(function _callee12$(_context12) {
           while (1) {
             switch (_context12.prev = _context12.next) {
               case 0:
-                if (!(!_this12.postData.fleetId || !_this12.postData.partId || !_this12.postData.currentReading || !_this12.postData.amount || !_this12.postData.companyPaid || !_this12.postData.evidence || !_this12.postData.detail)) {
+                if (!_this12.maintenanceSaving) {
                   _context12.next = 2;
                   break;
                 }
 
-                return _context12.abrupt("return", Swal.fire({
-                  icon: "error",
-                  title: "Error",
-                  text: "Please Fill All Required Fields",
-                  timer: 2000,
-                  showConfirmButton: false
-                }));
+                return _context12.abrupt("return");
 
               case 2:
-                _this12.loading = true;
+                if (!(!_this12.postData.fleetId || !_this12.postData.partId || !_this12.postData.currentReading || !_this12.postData.amount || !_this12.postData.companyPaid || !_this12.postData.evidence || !_this12.postData.detail)) {
+                  _context12.next = 4;
+                  break;
+                }
+
+                return _context12.abrupt("return", Swal.fire({
+                  icon: 'error',
+                  title: 'Required fields',
+                  text: 'Please fill all required fields.'
+                }));
+
+              case 4:
+                _this12.maintenanceSaving = true;
+                saved = false;
+                _context12.prev = 6;
                 config = {
                   headers: {
                     'content-type': 'multipart/form-data'
                   }
                 };
                 formData = new FormData();
-                formData.append('fleetId', _this12.postData.fleetId);
-                formData.append('partId', _this12.postData.partId);
-                formData.append('currentReading', _this12.postData.currentReading);
-                formData.append('amount', _this12.postData.amount);
-                formData.append('companyPaid', _this12.postData.companyPaid);
-                formData.append('evidence', _this12.postData.evidence);
-                formData.append('detail', _this12.postData.detail);
-                formData.append('maintenanceType', _this12.postData.maintenanceType);
-                _context12.next = 15;
-                return _this12.callApi("post", "fleet/maintenance/due/add", formData, config);
 
-              case 15:
+                for (_i = 0, _arr = ['fleetId', 'partId', 'currentReading', 'amount', 'companyPaid', 'evidence', 'detail', 'maintenanceType']; _i < _arr.length; _i++) {
+                  field = _arr[_i];
+                  formData.append(field, _this12.postData[field]);
+                }
+
+                _context12.next = 12;
+                return _this12.callApi('post', 'fleet/maintenance/due/add', formData, config);
+
+              case 12:
                 res = _context12.sent;
 
-                if (!(res.status === 201)) {
-                  _context12.next = 24;
+                if (!((res === null || res === void 0 ? void 0 : res.status) !== 201)) {
+                  _context12.next = 16;
                   break;
                 }
 
-                // ✅ Close all modals first
-                $(".modal").modal("hide");
-                setTimeout(function () {
-                  Swal.fire({
-                    icon: "success",
-                    title: "Success",
-                    text: "Maintenance Added",
-                    timer: 2000,
-                    showConfirmButton: false
-                  });
-                }, 400); // adjust delay if needed
+                errors = (res === null || res === void 0 ? void 0 : (_res$data = res.data) === null || _res$data === void 0 ? void 0 : _res$data.errors) || (res === null || res === void 0 ? void 0 : (_res$data2 = res.data) === null || _res$data2 === void 0 ? void 0 : _res$data2.Error);
+                throw new Error(errors ? Object.values(errors).flat().join('\n') : (res === null || res === void 0 ? void 0 : (_res$data3 = res.data) === null || _res$data3 === void 0 ? void 0 : _res$data3.message) || 'Unable to save maintenance. Please try again.');
 
-                _this12.resetForm();
+              case 16:
+                saved = true;
+                _this12.maintenanceSaving = false;
+                _context12.next = 20;
+                return _this12.$nextTick();
 
-                _context12.next = 22;
+              case 20:
+                // Only dismiss the maintenance workflow after the API confirms success.
+                $('#maintenance_add, #showDetails').modal('hide');
+
+                _this12.resetMaintenanceForm();
+
+                _context12.next = 24;
                 return _this12.fetchData();
 
-              case 22:
-                _context12.next = 25;
+              case 24:
+                Swal.fire({
+                  icon: 'success',
+                  title: 'Success',
+                  text: 'Maintenance added successfully.'
+                });
+                _context12.next = 30;
                 break;
 
-              case 24:
-                if (res.status === 422) {
-                  (function () {
-                    var errorContent = "";
-                    var count = 0;
+              case 27:
+                _context12.prev = 27;
+                _context12.t0 = _context12["catch"](6);
+                Swal.fire({
+                  icon: saved ? 'warning' : 'error',
+                  title: saved ? 'Maintenance saved' : 'Unable to save maintenance',
+                  text: saved ? 'Maintenance was saved, but the list could not refresh. Reload this page; do not add it again.' : _context12.t0.message || 'Unable to save maintenance. Please try again.'
+                });
 
-                    for (var key in res.data.errors) {
-                      res.data.errors[key].forEach(function (element) {
-                        errorContent += ++count + " - " + element + "\n";
-                      });
-                    }
+              case 30:
+                _context12.prev = 30;
+                _this12.maintenanceSaving = false;
+                return _context12.finish(30);
 
-                    Swal.fire({
-                      icon: "error",
-                      title: "Error",
-                      text: errorContent,
-                      timer: 2000,
-                      showConfirmButton: false
-                    });
-                  })();
-                }
-
-              case 25:
-                _this12.loading = false;
-
-              case 26:
+              case 33:
               case "end":
                 return _context12.stop();
             }
           }
-        }, _callee12);
+        }, _callee12, null, [[6, 27, 30, 33]]);
       }))();
     },
     readingUpdate: function readingUpdate() {
@@ -142453,15 +142482,13 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     })
   }, " Update Meter Reading ", 8
   /* PROPS */
-  , _hoisted_9)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('add-irregular-maintenance') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("a", {
+  , _hoisted_9)) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('add-irregular-maintenance') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
     key: 1,
-    href: "#",
-    "data-target": "#maintenance_add",
-    "data-toggle": "modal",
+    type: "button",
     "class": "btn btn-info mx-1",
-    onClick: _cache[1] || (_cache[1] = function ($event) {
-      return $options.dueMaintenanceFrom(_ctx.data = null, 1);
-    })
+    onClick: _cache[1] || (_cache[1] = (0,vue__WEBPACK_IMPORTED_MODULE_0__.withModifiers)(function ($event) {
+      return $options.dueMaintenanceFrom(null, 1);
+    }, ["stop"]))
   }, " Irregular Maintenance ")) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true), _ctx.checkForSubmenuButtons('link-maintenance') ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("a", {
     key: 2,
     href: "#",
@@ -142571,7 +142598,8 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     heading: 'Due Maintenance Add',
     errors: this.validationErrors,
     success: _ctx.success,
-    formID: $data.formID
+    formID: $data.formID,
+    "data-modal-busy": $data.maintenanceSaving ? 'true' : null
   }, {
     button: (0,vue__WEBPACK_IMPORTED_MODULE_0__.withCtx)(function () {
       return [(0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("button", {
@@ -142580,8 +142608,8 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
         onClick: _cache[11] || (_cache[11] = function () {
           return $options.dueMaintenanceAdd && $options.dueMaintenanceAdd.apply($options, arguments);
         }),
-        disabled: $data.loading
-      }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.loading ? 'Loading...' : 'Add'), 9
+        disabled: $data.maintenanceSaving
+      }, (0,vue__WEBPACK_IMPORTED_MODULE_0__.toDisplayString)($data.maintenanceSaving ? 'Saving...' : 'Add'), 9
       /* TEXT, PROPS */
       , _hoisted_60)];
     }),
@@ -142668,7 +142696,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
 
   }, 8
   /* PROPS */
-  , ["errors", "success", "formID"]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model for update metere reading "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_Add, {
+  , ["errors", "success", "formID", "data-modal-busy"]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)(" Model for update metere reading "), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createVNode)(_component_Add, {
     heading: 'Meter Reading Update',
     errors: this.validationErrors,
     success: _ctx.success,
@@ -142768,10 +142796,9 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
     /* TEXT */
     )) : (0,vue__WEBPACK_IMPORTED_MODULE_0__.createCommentVNode)("v-if", true)]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", null, [single.due == true ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_98, "Due")) : ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("span", _hoisted_99, "Up To Date"))]), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("td", null, [_ctx.checkForSubmenuButtons('add-maintenance') && single.due == true ? ((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)("button", {
       key: 0,
+      type: "button",
       "class": "btn btn-primary mx-1",
-      "data-target": "#maintenance_add",
-      "data-toggle": "modal",
-      onClick: function onClick($event) {
+      onClick: (0,vue__WEBPACK_IMPORTED_MODULE_0__.withModifiers)(function ($event) {
         return $options.dueMaintenanceFrom({
           bus_id: single.bus_id,
           part_id: single.part_id,
@@ -142779,7 +142806,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
           maintenance_days: single.maintenance_days,
           maintenance_days_date: single.maintenance_days_date
         }, 0);
-      },
+      }, ["stop"]),
       title: "Add Maintenance"
     }, _hoisted_102, 8
     /* PROPS */
