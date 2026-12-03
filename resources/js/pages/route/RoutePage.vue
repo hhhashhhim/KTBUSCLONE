@@ -348,15 +348,23 @@
                             </option>
                         </select>
                     </div>
-                    <div class="form-group col-md-5">
-                        <label for="available_seats">Online Allowed Seats</label>
-                        <vue-mask
-                            class="form-control"
-                            v-model="dataEdit.online_seat_choices"
-                            mask="00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,"
-                            :raw="false"
-                            :options="optionComma">
-                        </vue-mask>
+                    <div class="form-group col-md-12">
+                        <h6 class="mb-2">Online Allowed Seats ? by Terminal</h6>
+                        <p class="text-muted mb-2">Set a separate seat list for each selected online terminal. Use comma-separated seat numbers, e.g. 1,2,3. Blank means all seats, subject to existing terminal restrictions, availability and quotas.</p>
+                        <div v-if="selectedEditOnlineTerminals.length" class="table-responsive">
+                            <table class="table table-bordered mb-1">
+                                <thead><tr><th>Online Terminal</th><th>Allowed Seat Numbers</th></tr></thead>
+                                <tbody>
+                                    <tr v-for="terminal in selectedEditOnlineTerminals" :key="terminal.id">
+                                        <td><label :for="'online-seats-' + terminal.id" class="mb-0">{{ terminal.name }}</label></td>
+                                        <td><input :id="'online-seats-' + terminal.id" type="text" class="form-control"
+                                            v-model="onlineTerminalSeats[terminal.id]" maxlength="5000" placeholder="All seats (no route-specific restriction)" :disabled="editLoading" /></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p v-else class="text-muted mb-0">Select online terminals above to configure their allowed seats.</p>
+                        <small class="text-muted">Existing seat rules are retained until you change them. Online Seats remains the shared total limit.</small>
                     </div>
                     <div class="col-md-3">
                         <label for="commissionRouteEdit" class="text-dark mr-3">Commission Route</label>
@@ -461,6 +469,7 @@ export default {
             route_id: "",
             data: {},
             dataEdit: {},
+            onlineTerminalSeats: {},
             from: {},
             to: {},
             success: false,
@@ -480,6 +489,12 @@ export default {
             classFareName: ''
         };
     },
+    computed: {
+        selectedEditOnlineTerminals() {
+            const selected = (this.dataEdit.terminals || []).map(String);
+            return this.terminals.filter(terminal => selected.includes(String(terminal.id)));
+        },
+    },
     created() {
         $('.modal').remove();
         this.fetchCities();
@@ -490,6 +505,13 @@ export default {
         this.initializeOnlineTerminalSelects();
     },
     methods: {
+        syncOnlineTerminalSeats() {
+            for (const id of this.dataEdit.terminals || []) {
+                if (!Object.prototype.hasOwnProperty.call(this.onlineTerminalSeats, id)) {
+                    this.onlineTerminalSeats[id] = this.dataEdit.online_seat_choices || '';
+                }
+            }
+        },
         initializeOnlineTerminalSelects() {
             this.$nextTick(() => {
                 const self = this;
@@ -504,6 +526,7 @@ export default {
                 });
                 editOnlineTerminals.off('change.routeOnlineTerminals').on('change.routeOnlineTerminals', function () {
                     self.dataEdit.terminals = $(this).val() || [];
+                    self.syncOnlineTerminalSeats();
                 });
 
                 onlineTerminals.val(this.addTerminalsOnClick).trigger('change.select2');
@@ -566,6 +589,8 @@ export default {
                     online_seat_choices: routeData.data.route.online_seat_choices,
                     terminals: routeData.data.terminalIds
                 }
+                this.onlineTerminalSeats = Object.fromEntries((routeData.data.terminalSeatChoices || []).map(row => [row.terminal_id, row.allowed_seats ?? '']));
+                this.syncOnlineTerminalSeats();
                 this.$nextTick(() => {
                     $('#editOnlineTerminals').val(this.dataEdit.terminals).trigger('change.select2');
                 });
@@ -738,6 +763,7 @@ export default {
         },
 
         async updateRoute() {
+            if (this.editLoading) return;
 
             if (this.dataEdit.routeStartName == '' || typeof this.dataEdit.routeStartName == 'undefined') {
                 return swal({
@@ -792,7 +818,11 @@ export default {
             }
 
             this.editLoading = true;
-            const res = await this.callApi("post", "routes/update", this.dataEdit);
+            this.syncOnlineTerminalSeats();
+            const payload = { ...this.dataEdit, terminal_seat_choices: (this.dataEdit.terminals || []).map(id => ({
+                terminal_id: Number(id), allowed_seats: this.onlineTerminalSeats[id] || '',
+            })) };
+            const res = await this.callApi("post", "routes/update", payload);
             if (res.status == 200) {
                 $(".modal").modal('hide');
                 this.editLoading = false;
