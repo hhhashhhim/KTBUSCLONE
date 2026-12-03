@@ -216,6 +216,10 @@ class RouteController extends Controller
             "route" => $route,
             "cityIds" => $allCityRoute,
             "terminalIds" => $route->onlineTerminals->pluck('id')->toArray(),
+            "terminalSeatChoices" => $route->onlineTerminalAssignments()->where('company_id', Auth::user()->company_id)->get()->map(function ($assignment) use ($route) {
+                return ['terminal_id' => $assignment->terminal_id,
+                    'allowed_seats' => $assignment->allowed_seats ?? $route->online_seat_choices ?? ''];
+            })->values(),
         ];
     }
     public function update(Request $request)
@@ -252,6 +256,19 @@ class RouteController extends Controller
             ],
         ]);
 
+        $request->validate([
+            'terminal_seat_choices' => 'sometimes|array',
+            'terminal_seat_choices.*.terminal_id' => ['required', 'integer', 'distinct', Rule::in($request->input('terminals') ?? [])],
+            'terminal_seat_choices.*.allowed_seats' => 'nullable|string|max:5000',
+        ]);
+        if ($request->has('terminal_seat_choices') && !\App\Support\RouteOnlineSeats::available()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['terminal_seat_choices' => 'Please run the new route seat-settings migration on the API server before saving.']);
+        }
+        $seatOverrides = [];
+        foreach ($request->input('terminal_seat_choices', []) as $index => $row) {
+            $seatOverrides[$row['terminal_id']] = \App\Support\RouteOnlineSeats::normalize($row['allowed_seats'] ?? '', "terminal_seat_choices.$index.allowed_seats");
+        }
+
         $companyId = Auth::user()->company_id;
         $userId = Auth::user()->id;
         $routeId = $request->id;
@@ -275,11 +292,18 @@ class RouteController extends Controller
             'commission_route' => $request['commissionRoute'],
             'online_seat_choices' => $request['online_seat_choices'],
         ]);
+        // Preserve overrides when older portal clients omit the new field.
+        $existingAssignments = RouteOnlineTerminal::where(['route_id' => $routeId, 'company_id' => $companyId])->get();
+        foreach ($existingAssignments as $assignment) {
+            if (!array_key_exists($assignment->terminal_id, $seatOverrides)) {
+                $seatOverrides[$assignment->terminal_id] = $assignment->allowed_seats;
+            }
+        }
         RouteOnlineTerminal::where([
             'route_id' => $routeId,
             'company_id' => $companyId,
         ])->delete();
-        $this->storeOnlineTerminals($routeId, $request->input('terminals', []));
+        $this->storeOnlineTerminals($routeId, $request->input('terminals') ?? [], $seatOverrides);
 
         if ($citiesChanged) {
             // 2. Clear Old Route Data
@@ -422,6 +446,11 @@ class RouteController extends Controller
         DB::commit();
         return ['message' => 'success'];
 
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        if (DB::transactionLevel() > 0) {
+            DB::rollBack();
+        }
+        return response()->json(['errors' => $e->errors()], 422);
     } catch (\Exception $e) {
         if (DB::transactionLevel() > 0) {
             DB::rollBack();
@@ -542,14 +571,19 @@ class RouteController extends Controller
         return (strtotime(date("Y-m-d", strtotime($end))) - strtotime(date("Y-m-d", strtotime($start)))) / 86400;
     }
 
-    private function storeOnlineTerminals($routeId, array $terminalIds)
+    private function storeOnlineTerminals($routeId, array $terminalIds, array $seatOverrides = [])
     {
+        $hasSeatOverrides = \App\Support\RouteOnlineSeats::available();
         foreach ($terminalIds as $terminalId) {
-            RouteOnlineTerminal::create([
+            $values = [
                 'route_id' => $routeId,
                 'terminal_id' => $terminalId,
                 'company_id' => Auth::user()->company_id,
-            ]);
+            ];
+            if ($hasSeatOverrides) {
+                $values['allowed_seats'] = $seatOverrides[$terminalId] ?? null;
+            }
+            RouteOnlineTerminal::create($values);
         }
     }
 }

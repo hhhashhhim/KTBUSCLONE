@@ -401,7 +401,7 @@ class TicketingApiController extends Controller
                 }
         //        //Apply terminal discount
                 $terminalDiscount = TerminalDiscount::where(["terminal_id" => $terminalId ?? 0, "route_id" => $schedule->route_id])->first();
-                $seatChoices =  $schedule->route->online_seat_choices ? explode(",",$schedule->route->online_seat_choices) : null;
+                $seatChoices = \App\Support\RouteOnlineSeats::choices($schedule->route, Auth::user());
                 // Looping Through the seat of the bus
                 $seatMap = $scheduleDetail->bus_class->seat_map;
                 foreach ($seatMap as $i => &$iValue) {
@@ -747,7 +747,7 @@ class TicketingApiController extends Controller
                             return response()->json(["errors" => ["Error" => ["One seat of your combination already booked"]]], 422);
                         }
                     }
-                    $seatChoices =  $schedule->route->online_seat_choices ? explode(",",$schedule->route->online_seat_choices) : null;
+                    $seatChoices = \App\Support\RouteOnlineSeats::choices($schedule->route, Auth::user());
                     // check allow seat
                     foreach($request->selected_seats as $seatNo)
                     {

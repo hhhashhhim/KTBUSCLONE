@@ -32,12 +32,15 @@ class CallCenterSeatAvailability
             ->get(['route_id', 'departure_city_id', 'destination_city_id'])->groupBy('route_id');
         $allowed = $partner || (int) $user->check_allowed_seats === 1 ? $terminal->available_seats : null;
         $counts = [];
+        $onlineSeatOverrides = $partner ? RouteOnlineSeats::overrides(
+            $details->pluck('schedule.route_id')->unique()->all(), (int) $user->company_id, (int) $user->terminal_id
+        ) : [];
         foreach ($details as $detail) {
             $fares = $routeFares->get($detail->schedule->route_id, collect());
             $cities = $fares->pluck('departure_city_id')->unique()->values()->all();
             if ($fares->isNotEmpty()) { $cities[] = $fares->last()->destination_city_id; }
             $seatMap = $partner ? optional($detail->bus_class_map)->seat_map : optional($detail->bus_class)->seat_map;
-            $choices = $partner ? optional(optional($detail->schedule)->route)->online_seat_choices : null;
+            $choices = $partner ? RouteOnlineSeats::restriction(optional($detail->schedule)->route, $onlineSeatOverrides) : null;
             $quotaUsed = $partner ? $this->restrictedQuotaSeats($detail, $tickets->get($detail->schedule_id . ':' . $detail->schedule_date, collect()), $cities) : null;
             $counts[$detail->id] = $this->count(
                 $seatMap,
