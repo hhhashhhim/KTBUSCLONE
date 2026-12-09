@@ -386,11 +386,12 @@
                                                     v-on:keyup.enter="add()">
                                                     {{
                                                         !canBookTickets || this.addForm.type == 'advance booking' ? 'Reserve Seat' :
-                                                            'Generate Ticket'
+                                                            (paymentMethod === 'qr' ? 'Generate QR & reserve seats' : 'Generate Ticket')
                                                     }}
                                                 </button>
                                             </div>
                                             <div class="text-center mb-2">
+                                                <BookingQrPayment ref="qrPayment" v-model="paymentMethod" :can-book="canBookTickets" @confirmed="qrPaymentConfirmed" />
                                                 <p v-if="!canBookTickets" class="text-info mb-2" role="status">Reservation-only access. An authorized user must confirm payment and book the ticket.</p>
                                                 <a v-if="checkForSubmenuButtons('drop-schedule') && !hideDivButtonsDrop"
                                                     href="#" class="btn btn-outline-secondary mr-1 btn-sm"
@@ -2049,11 +2050,13 @@ import ReschedulePopup from "./popup/ReschedulePopup.vue";
 import OverIssuePopup from "./popup/OverIssuePopup.vue";
 import DetailsModal from "./popup/DetailsModal.vue";
 import TicketActivityModal from "../Sales/TicketActivityModal.vue";
+import BookingQrPayment from './BookingQrPayment.vue';
 
 
 export default {
     name: "BookingPage",
     components: {
+        BookingQrPayment,
         Add,
         Edit,
         Delete,
@@ -2196,6 +2199,7 @@ export default {
             rescheduleRefundAmount: 0,
             eltIds: "",
             bookingLoading: false,
+            paymentMethod: 'cash',
             EltButton: false,
             loadingRescheduleButton: false,
             dropScheduleButton: false,
@@ -4609,7 +4613,21 @@ export default {
             }
             this.bookingLoading = true;
             const payload = { ...this.addForm };
-            console.log('booking payload discount debug', payload);
+            if (this.paymentMethod === 'qr') {
+                try {
+                    if (await this.$refs.qrPayment.start(payload)) {
+                        this.selectedSeats.length = 0;
+                        this.resetArrays();
+                        this.addForm.selectedSeats = [];
+                        this.addForm.selectedSeatsFare = [];
+                        this.addForm.selectedSeatsClass = [];
+                        this.addForm.totalFare = 0;
+                        this.addForm.totalAmount = 0;
+                        this.fetchScheduleData();
+                    }
+                } finally { this.bookingLoading = false; }
+                return;
+            }
             const resTicket = await this.callApi("post", "booking/store", payload);
             if (resTicket.status == 200) {
                 iziToast.success({
@@ -4703,6 +4721,12 @@ export default {
             }
         },
 
+        qrPaymentConfirmed(payment) {
+            if (payment.status !== 'paid' || !payment.ids) return;
+            this.ticketsIds = payment.ids;
+            this.fetchScheduleData();
+            this.$nextTick(() => { if (this.$refs.refTicket) this.$refs.refTicket.submit(); });
+        },
         async resendSms(invoice_id, type) {
             const resMessage = await this.callApi("post", "booking/whatsapp/message", { invoice_id: invoice_id, type: type });
             if (resMessage.status == 200) {

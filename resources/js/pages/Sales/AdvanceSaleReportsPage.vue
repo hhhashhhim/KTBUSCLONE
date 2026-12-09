@@ -15,6 +15,10 @@
                                         <div class="card-body">
                                             <div class="row">
                                                 <div class="my-2 col-md-3">
+                                                    <label>Payment method</label>
+                                                    <select class="form-control" v-model="filterSales.payment_method"><option value="">All payment methods</option><option value="cash">Cash</option><option value="qr">QR — Bank Alfalah</option></select>
+                                                </div>
+                                                <div class="my-2 col-md-3">
                                                     <label>CNIC No</label>
                                                     <input type="text" class="form-control"
                                                         v-model="filterSales.passenger_cnic">
@@ -112,6 +116,7 @@
 
                                                                     <input type="hidden" name="token"
                                                                         :value="this.$store.state.token">
+                                                                    <input type="hidden" name="payment_method" :value="filterSales.payment_method">
                                                                     <input type="hidden" name="terminal"
                                                                         :value="filterSales.terminal">
                                                                     <input type="hidden" name="user"
@@ -177,6 +182,7 @@
                                                                             <div v-for="(item, index) in reportItems(data.invoice_id)" :key="`invoice-${i}-${index}`">
                                                                                 {{ item }}
                                                                             </div>
+                                                                            <small v-if="data.payment_method" class="d-block text-muted">{{ data.payment_method }}</small>
                                                                         </td>
                                                                         <td>
                                                                             <div v-for="(item, index) in reportItems(data.transaction_id)" :key="`transaction-${i}-${index}`">
@@ -376,6 +382,7 @@ export default {
             },
             refundFilters: [],
             filterSales: {
+                payment_method: '',
                 terminal: 0,
                 user: 0,
                 route: [],

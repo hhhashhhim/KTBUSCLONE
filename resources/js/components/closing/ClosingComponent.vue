@@ -88,6 +88,7 @@
                                                         @input="updateBank('start', terminalId, tickets)"
                                                         :disabled="totalFare(tickets) == 0"
                                                         @keypress="$numberValidate($event, { dot: true })" />
+                                                    <small v-if="cashBankStart[terminalId].qr" class="text-success">Includes QR: {{ $insertComma(cashBankStart[terminalId].qr) }}</small>
                                                 </td>
 
                                                 <td>
@@ -215,6 +216,7 @@
                                                         @input="updateBank('return', terminalId, tickets)"
                                                         :disabled="totalFare(tickets) == 0"
                                                         @keypress="$numberValidate($event, { dot: true })" />
+                                                    <small v-if="cashBankReturn[terminalId].qr" class="text-success">Includes QR: {{ $insertComma(cashBankReturn[terminalId].qr) }}</small>
                                                 </td>
 
                                                 <td>
@@ -815,14 +817,18 @@ export default {
                 const commission = this.totalOtherCommission(tickets);
                 const total = Math.round(this.totalFare(tickets) - commission);
                 const method = tickets[0]?.terminal?.recovery_method;
+                const qr = tickets.filter(ticket => ticket.payment_method === 'qr' && ticket.type === 'booked')
+                    .reduce((sum, ticket) => sum + Number(ticket.seat_fare || 0) - Number(ticket.discount || 0), 0);
+                const qrBank = (this.banks || []).find(bank => String(bank.text || bank.name).toUpperCase() === 'BANK ALFALAH QR CLEARING');
 
                 rows[terminalId] = {
                     total,
                     commission,
-                    cash: method === "cash" ? total : 0,
-                    bank: method === "bank" ? total : 0,
+                    cash: method === "cash" ? Math.max(0, total - qr) : 0,
+                    bank: method === "bank" ? Math.max(total, qr) : qr,
+                    qr,
                     shortage: 0,
-                    selectedBankId: "",
+                    selectedBankId: qr > 0 && qrBank ? qrBank.id : "",
                 };
 
                 return rows;
@@ -835,13 +841,14 @@ export default {
 
             const total = Math.round(this.totalFare(tickets) - this.totalOtherCommission(tickets));
             let cash = Math.max(0, Number(row.cash) || 0);
-            let bank = Math.max(0, Number(row.bank) || 0);
+            let bank = Math.max(Number(row.qr) || 0, Number(row.bank) || 0);
 
             if (cash + bank > total) {
                 if (editedField === "cash") {
                     cash = Math.max(0, total - bank);
                 } else {
-                    bank = Math.max(0, total - cash);
+                    bank = Math.max(Number(row.qr) || 0, total - cash);
+                    cash = Math.max(0, total - bank);
                 }
             }
 
