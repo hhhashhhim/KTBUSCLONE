@@ -95,6 +95,7 @@ class AdvanceSalesReportController extends Controller
         $selectedUserId = ReportFilterScope::terminalUserId($request, 'user-filter');
 
         $tickets = Ticket::with('updated_name:id,name', 'ticketElt:id,ticket_id,elt_price', 'terminal:id,name', 'busClass:id,name', 'route:id,name,via', 'schedule:id,name,time',"bus:id,bus_number", 'customer:id,name,contact,cnic')
+            ->when($request->payment_method, function ($query) use ($request) { return \App\Support\TicketPaymentMethod::filter($query, $request->payment_method); })
             ->withTrashed()
             ->where('company_id', Auth::user()->company_id)
              ->where(function ($query) {
@@ -248,6 +249,7 @@ class AdvanceSalesReportController extends Controller
             'toDateTime' => 'required|date|after_or_equal:fromDateTime',
         ]);
         $route_ids = ReportFilterScope::routeIds($request, 'route-filter');
+        $paymentMethod = $request->input('payment_method');
         $passengerName = trim($request->passenger_name ?? '');
         $passengerContact = preg_replace('/[^0-9]/', '', $request->passenger_contact ?? '');
         $passengerCnic = preg_replace('/[^0-9]/', '', $request->passenger_cnic ?? '');
@@ -269,6 +271,7 @@ class AdvanceSalesReportController extends Controller
             ->when($selectedUserId, function ($query) use ($selectedUserId) {
                 return $query->where('updated_by', $selectedUserId);
             })
+            ->when($paymentMethod, function ($query) use ($paymentMethod) { return \App\Support\TicketPaymentMethod::filter($query, $paymentMethod); })
             ->when($route_ids !== null, function ($query) use ($route_ids) {
                 return empty($route_ids) ? $query->whereRaw('1 = 0') : $query->whereIn('route_id', $route_ids);
             })
@@ -392,6 +395,7 @@ class AdvanceSalesReportController extends Controller
                     'date' => $ticket->schedule_date_time ? date("Y-m-d", strtotime($ticket->schedule_date_time)) : 'N/A',
                     'time' => $ticket->schedule_date_time ? date("h:i A", strtotime($ticket->schedule_date_time)) : 'N/A',
                     'invoice_id' => $ticket->invoice_id ?: 'N/A',
+                    'payment_method' => $ticket->payment_method === 'qr' ? 'QR' : ($ticket->online_terminal ? 'Online' : 'Cash'),
                     'transaction_id' => $ticket->transaction_id ?: 'N/A',
                     'passenger_name' => $ticket->customer->name ?? 'N/A',
                     'passenger_contact' => !empty($ticket->customer?->contact)

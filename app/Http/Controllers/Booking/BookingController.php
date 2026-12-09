@@ -326,7 +326,8 @@ class BookingController extends Controller
         if (isset($request->rc_flag) || $request->flag == 1 || $request->type !== 'advance booking') {
             \App\Support\BookingPermissions::authorizeBooking();
         }
-        \Log::info('booking request discount debug', $request->all());
+        // Internal-only attribute. Never allow a client to mark a ticket QR-paid.
+        $qrPending = $request->attributes->get('qr_pending', false) === true;
 
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
@@ -396,6 +397,9 @@ class BookingController extends Controller
                         if ($reservations->count() !== count($request->alreadyBookedId)) {
                             throw ValidationException::withMessages(['quota' => 'One or more selected reservations changed. Please refresh and select them again.']);
                         }
+                        if ($reservations->contains(function ($ticket) { return !empty($ticket->qr_payment_id); })) {
+                            throw ValidationException::withMessages(['qr' => 'These seats are linked to a QR payment. Use Check QR payment; do not collect cash again.']);
+                        }
                         $replacedIds = $reservations->pluck('id')->all();
                     }
                     $paidSeats = $request->flag == 1 ? $reservations->pluck('seat_no')->all() : $request->selectedSeats;
@@ -437,15 +441,19 @@ class BookingController extends Controller
                         if ($card->discount_type == 'percentage') {
                             $amountInPercent = (int)$card->percentage_discount * $request->pointsUseInput;
                             $finalAmountDiscount = (int)(($request->totalFare * $amountInPercent) / 100);
-                            $cardAssign->update([
-                                'starting_points' => $cardAssign->starting_points - $request->pointsUseInput,
-                            ]);
+                            if ($qrPending) {
+                                $request->attributes->set('qr_points_use', ['id' => $cardAssign->id, 'points' => (float) $request->pointsUseInput]);
+                            } else {
+                                $cardAssign->update(['starting_points' => $cardAssign->starting_points - $request->pointsUseInput]);
+                            }
                         }
                         if ($card->discount_type == 'flat') {
                             $finalAmountDiscount = (int)$card->flat_discount * $request->pointsUseInput;
-                            $cardAssign->update([
-                                'starting_points' => $cardAssign->starting_points - $request->pointsUseInput,
-                            ]);
+                            if ($qrPending) {
+                                $request->attributes->set('qr_points_use', ['id' => $cardAssign->id, 'points' => (float) $request->pointsUseInput]);
+                            } else {
+                                $cardAssign->update(['starting_points' => $cardAssign->starting_points - $request->pointsUseInput]);
+                            }
                         }
                     }
                     if (!is_null($request->customerCNIC)) {
@@ -487,7 +495,11 @@ class BookingController extends Controller
 
                             // Only increment if points calculated
                             if ($addPoint > 0) {
-                                $checkCard->increment("starting_points", $addPoint);
+                                if ($qrPending) {
+                                    $request->attributes->set('qr_points_earn', ['id' => $checkCard->id, 'points' => (float) $addPoint]);
+                                } else {
+                                    $checkCard->increment("starting_points", $addPoint);
+                                }
                             }
                         }
                     }
@@ -704,7 +716,7 @@ class BookingController extends Controller
                             'online_terminal'     => Terminal::find($request->terminalId ?? Auth::user()->terminal_id)->is_online_terminal,
                             'remarks'             => $request->remarks,
                             'gender'              => $request->gender,
-                            'type'                => $request->type,
+                            'type'                => $qrPending ? 'advance booking' : $request->type,
                             'discount_type'       => ticketDiscountType($request),
                             'discount_card_assign_id' => $discountAssign ? $discountAssign->id : null,
                             'discount_card_type_id' => $discountCard ? $discountCard->id : null,
@@ -721,6 +733,9 @@ class BookingController extends Controller
                         ]);
                         if (!empty($quotaDiscountQuotes[$i]['quota_discount'])) {
                             $ticket->update(['quota_discount' => $quotaDiscountQuotes[$i]['quota_discount']]);
+                        }
+                        if (!$qrPending && $ticket->type === 'booked' && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'payment_method')) {
+                            $ticket->update(['payment_method' => $ticket->online_terminal ? 'online' : 'cash']);
                         }
                         if ($isPartial == 1) {
                             TicketIsPartial::create([
@@ -740,7 +755,7 @@ class BookingController extends Controller
                             ]);
                         }
 
-                        if ($request->type == 'advance booking') {
+                        if ($ticket->type == 'advance booking') {
                             TicketAdvancedBooked::create([
                                 'company_id'          => Auth::user()->company_id,
                                 'departure_city_id'   => $ticket->departure_city_id,
@@ -761,7 +776,7 @@ class BookingController extends Controller
                     }
                     ActivityLog::create([
                         "activity_by"    => Auth::user()->id,
-                        "message"        => Auth::user()->name . " | stored ticket ($request->type) | time : $detail->schedule_date $detail->departure_time | seat no :" . json_encode($request->selectedSeats) . " --- " . json_encode($request->selectedSeatsFare),
+                        "message"        => Auth::user()->name . " | stored ticket (" . ($qrPending ? 'QR pending' : $request->type) . ") | time : $detail->schedule_date $detail->departure_time | seat no :" . json_encode($request->selectedSeats) . " --- " . json_encode($request->selectedSeatsFare),
                         "requested_host" => $request->ip(),
                         "company_id"     => Auth::user()->company_id
                     ]);
@@ -774,7 +789,7 @@ class BookingController extends Controller
                 // call runs after the booking response and cannot roll back or
                 // delay the customer's booking if Travel Eye is unavailable.
                 foreach ($allTicket as $ticketId) {
-                    VerifyTravelEyeTicket::dispatchAfterResponse($ticketId);
+                    if (!$qrPending) { VerifyTravelEyeTicket::dispatchAfterResponse($ticketId); }
                 }
 
                 return [
@@ -921,6 +936,9 @@ class BookingController extends Controller
             $oldTickets = Ticket::where('company_id', Auth::user()->company_id)
                 ->whereIn('id', array_column(array_column($request->data, 'dataAll'), 'id'))
                 ->lockForUpdate()->get()->keyBy('id');
+            if ($oldTickets->contains(function ($ticket) { return !empty($ticket->qr_payment_id); })) {
+                throw ValidationException::withMessages(['qr' => 'QR-linked tickets cannot be rescheduled here. Please ask Accounts to review the payment first.']);
+            }
             if ($oldTickets->count() !== count($request->data)) {
                 throw ValidationException::withMessages(['tickets' => 'A selected ticket has changed. Please refresh and select the tickets again.']);
             }
@@ -2432,6 +2450,10 @@ class BookingController extends Controller
                 ], 422);
             }
 
+            if ($ticket->qr_payment_id) {
+                DB::rollBack();
+                return response()->json(['errors' => ['qr' => ['This ticket is linked to a QR payment. Use Check payment; Accounts must review any bank refund or cancellation.']]], 422);
+            }
             $pendingResponse = $this->createTerminalCancellationRequest(collect([$ticket])->filter(), $request);
             if ($pendingResponse) {
                 DB::commit();
@@ -2475,6 +2497,10 @@ class BookingController extends Controller
         try {
             DB::beginTransaction();
             $tickets = Ticket::whereIn("id", $request->cancelAllSeat)->where(['company_id' => Auth::user()->company_id])->get();
+            if ($tickets->contains(function ($ticket) { return !empty($ticket->qr_payment_id); })) {
+                DB::rollBack();
+                return response()->json(['errors' => ['qr' => ['Selected tickets include a QR payment. Accounts must review any bank refund or cancellation.']]], 422);
+            }
             $pendingResponse = $this->createTerminalCancellationRequest($tickets, $request);
             if ($pendingResponse) {
                 DB::commit();
@@ -2720,6 +2746,9 @@ class BookingController extends Controller
             'departure_city',
             'terminal'
         )->where('company_id', Auth::user()->company_id)->withTrashed()->whereIn('id', $ids)->get();
+        if ($tickets->contains(function ($ticket) { return $ticket->qr_payment_id && $ticket->type !== 'booked'; })) {
+            throw ValidationException::withMessages(['qr' => 'QR payment is not confirmed for these tickets. Check payment status before printing.']);
+        }
         $tickets->map(function ($item) {
             $scheduleDetail = $item->scheduleDetail;
             $hasDepartureSegmentTime = $scheduleDetail

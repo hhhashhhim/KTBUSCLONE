@@ -168,6 +168,10 @@
                 <p class="my-5 font-weight-bold float-left">Total Fare :</p>
                 <p class="my-5 float-right">{{ $data['tickets'][$key]['pdf_total_fare'] }}</p>
             </div>
+            @if(($data['tickets'][$key]['payment_method'] ?? null) === 'qr')
+            <div class="clear-both"><p class="my-5 font-weight-bold float-left">Payment :</p><p class="my-5 float-right">QR — Bank Alfalah</p></div>
+            <div class="clear-both"><p class="my-5 font-weight-bold float-left">QR reference :</p><p class="my-5 float-right" style="font-size:12px">{{ $data['tickets'][$key]['transaction_id'] }}</p></div>
+            @endif
         </div>
         <br>
         <br>

@@ -574,6 +574,7 @@ public function filterData(Request $request)
         'route:id,name,via',
         'cancel_ticket:id,percentage,ticket_id,type,reason',
     ])
+        ->when($request->payment_method, function ($query) use ($request) { return \App\Support\TicketPaymentMethod::filter($query, $request->payment_method); })
         ->withTrashed()
         ->select([
             'id',
@@ -663,6 +664,7 @@ public function filterData(Request $request)
 
         ->orderBy('schedule_date')
         ->orderBy('schedule_time_exact')
+        ->when(\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'payment_method'), function ($query) { $query->addSelect('payment_method'); })
         ->get();
 
     $tickets->map(function ($ticket) use ($commissions) {

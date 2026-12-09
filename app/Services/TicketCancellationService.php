@@ -13,6 +13,9 @@ class TicketCancellationService
 {
     public function cancelTicket(Ticket $ticket, $percentage = 0, $reason = null, $addedBy = null, $refundFare = null)
     {
+        if (!empty($ticket->qr_payment_id)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['qr' => 'This ticket has a QR payment. Please ask Accounts to review it; this action cannot refund the bank payment.']);
+        }
         $this->reverseLoyaltyPoints($ticket);
         $this->deleteElt($ticket);
 

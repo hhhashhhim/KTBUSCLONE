@@ -21,6 +21,8 @@ class Ticket extends Model
     use HasFactory, softDeletes;
 
     protected $fillable = [
+        'payment_method',
+        'qr_payment_id',
         'id', // Primary key of the ticket.
         'company_id', // Company that owns the ticket.
         'terminal_id', // Terminal where the ticket was issued.

@@ -222,8 +222,11 @@
     </tr>
     <tr>
         <th style="width: 75% !important;">Cash On Bus</th>
-        <th style="width: 25% !important;">{{ $data['record']->sum('seat_fare') - $terminalDiscount + $data['totalElt'] - $ticketCommission - $fixCommission +  $data['refund'] }}</th>
+        <th style="width: 25% !important;">{{ $data['record']->sum('seat_fare') - $terminalDiscount + $data['totalElt'] - $ticketCommission - $fixCommission + $data['refund'] - $data['record']->where('payment_method', 'qr')->sum(fn($ticket) => $ticket->seat_fare - $ticket->discount) }}</th>
     </tr>
+    @if($data['record']->contains('payment_method', 'qr'))
+    <tr><th>QR received in bank (not cash on bus)</th><th>{{ $data['record']->where('payment_method', 'qr')->sum(fn($ticket) => $ticket->seat_fare - $ticket->discount) }}</th></tr>
+    @endif
 </table>
 <br>
 <hr>

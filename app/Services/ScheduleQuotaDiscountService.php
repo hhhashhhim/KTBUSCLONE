@@ -62,12 +62,13 @@ class ScheduleQuotaDiscountService
     public function bookingQuotes(ScheduleDetail $detail, Request $request, string $channel): array
     {
         $user = $request->user() ?: auth()->user();
-        if (!Schema::hasTable('schedule_quota_terminal_discounts')) { return []; }
+        $forceQuote = $request->attributes->get('qr_pending', false) === true;
+        if (!$forceQuote && !Schema::hasTable('schedule_quota_terminal_discounts')) { return []; }
         if (DB::transactionLevel() === 0) { throw new \LogicException('Quota discount validation requires a booking transaction.'); }
         Schedule::where('company_id', $user->company_id)->whereKey($detail->schedule_id)->lockForUpdate()->firstOrFail();
         $portal = $channel === 'portal';
         $terminalId = $portal ? ($request->terminalId ?? $user->terminal_id) : $user->terminal_id;
-        if (!DB::table('schedule_quota_terminal_discounts')->where('company_id', $user->company_id)
+        if (!$forceQuote && !DB::table('schedule_quota_terminal_discounts')->where('company_id', $user->company_id)
             ->where('schedule_id', $detail->schedule_id)->where('terminal_id', $terminalId)->exists()) { return []; }
         if (!$portal && (($request->filled('terminal_id') && (int) $request->terminal_id !== (int) $terminalId)
             || ($request->filled('terminalId') && (int) $request->terminalId !== (int) $terminalId))) {

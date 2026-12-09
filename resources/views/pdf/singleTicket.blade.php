@@ -181,6 +181,12 @@
                 <p class="my-5 font-weight-bold float-left">Total Fare :</p>
                 <p class="my-5 float-right">{{( collect($data['tickets'])->sum('seat_fare') - ( $data['tickets'])->sum('discount') ?? 0) }}</p>
             </div>
+            @if(collect($data['tickets'])->contains('payment_method', 'qr'))
+            <div class="clear-both">
+                <p class="my-5 font-weight-bold float-left">Payment :</p>
+                <p class="my-5 float-right">QR — Bank Alfalah</p>
+            </div>
+            @endif
         </div>
         <br>
         <br>
