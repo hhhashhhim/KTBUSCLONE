@@ -21,6 +21,7 @@ import BusesPage from "./pages/buses/BusesPage.vue";
 import BusClassPage from "./pages/buses/BusClassPage.vue";
 import BookingPage from "./pages/booking/BookingPage.vue";
 import OnlineTerminalCancellationRequestsPage from "./pages/booking/OnlineTerminalCancellationRequestsPage.vue";
+import TerminalRescheduleRequestsPage from "./pages/booking/TerminalRescheduleRequestsPage.vue";
 import ScheduleClosingPage from "./pages/schedule/ScheduleClosingPage.vue";
 import ScheduleUnclosingPage from "./pages/schedule/ScheduleUnclosingPage.vue";
 import ScheduleCommissionClosingPage from "./pages/schedule/ScheduleCommissionClosingPage.vue";
@@ -228,6 +229,11 @@ const routes = [
         path: url + "booking/online-terminals/cancellations",
         component: OnlineTerminalCancellationRequestsPage,
         name: "online-terminal-cancellation-requests",
+    },
+    {
+        path: url + "booking/terminals/reschedules",
+        component: TerminalRescheduleRequestsPage,
+        name: "terminal-reschedule-requests",
     },
     {
         path: url + "booking/jazzcashrefund",

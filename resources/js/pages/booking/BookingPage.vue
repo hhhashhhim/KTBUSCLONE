@@ -5598,19 +5598,30 @@ export default {
                 remainingRefund -= single.refund_amount;
             });
             this.loadingRescheduleButton = true;
-            const resReschedule = await this.callApi("post", "booking/store", { 'data': this.mainAllRescheduleData, "rc_flag": 1 });
+            let resReschedule;
+            try {
+                resReschedule = await this.callApi("post", "booking/store", { 'data': this.mainAllRescheduleData, "rc_flag": 1 });
+            } catch (_) {
+                swal({ title: "Connection interrupted", text: "Refresh the tickets and reschedule requests before retrying; your request may already have been saved.", icon: "error" });
+                return;
+            } finally {
+                this.loadingRescheduleButton = false;
+            }
             if (resReschedule.status == 200) {
                 this.loadingRescheduleButton = false;
                 swal({
-                    title: "Success",
-                    text: "Seat Reschedule Successfully",
+                    title: resReschedule.data.pending ? "Request Submitted" : "Success",
+                    text: resReschedule.data.pending ? resReschedule.data.message : "Seat Reschedule Successfully",
                     icon: "success",
-                    timer: 2000
+                    timer: resReschedule.data.pending ? 6000 : 2000
                 });
                 this.fetchScheduleData();
                 this.fetchReScheduleData();
                 this.closeModal();
             } else {
+                if (resReschedule.status !== 422) {
+                    swal({ title: "Unable to reschedule", text: resReschedule.data?.message || "Please check your permissions and try again.", icon: "error" });
+                }
                 if (resReschedule.status == 422) {
                     this.loadingRescheduleButton = false;
                     if (this.showQuotaError(resReschedule)) return;

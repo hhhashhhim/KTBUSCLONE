@@ -336,6 +336,11 @@
                                 </span>
                             </router-link>
                         </li>
+                        <li class="dropdown" v-if="checkForSubmenu('terminal-reschedule')">
+                            <router-link class="nav-link text-capitalize" :to="{ name: 'terminal-reschedule-requests' }">
+                                <i class="fas fa-exchange-alt"></i> Terminal Reschedule
+                            </router-link>
+                        </li>
                         <li class="dropdown" v-if="checkForSubmenu('counter-expenses')">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'counter-expenses-page' }">
                                 <i class="fas fa-bookmark"></i> Counter Inc / Exp

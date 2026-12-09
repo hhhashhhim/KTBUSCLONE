@@ -250,6 +250,14 @@
             </label>
           </div>
           <div class="form-group col-md-3">
+            <label class="mt-4" for="create_reschedule_allowed">Reschedule Allowed</label>
+            <label class="colorinput mx-3 mt-3">
+              <input type="checkbox" id="create_reschedule_allowed" class="colorinput-input" v-model="data.reschedule_allowed" />
+              <span class="colorinput-color bg-primary"></span>
+            </label>
+            <small class="form-text text-muted">Allows requests when reschedule approval is enabled.</small>
+          </div>
+          <div class="form-group col-md-3">
             <label class="fw-bold mb-2 d-block">Payment Recovery Method</label>
 
             <div class="d-flex gap-3">
@@ -560,6 +568,14 @@
               </span>
             </label>
             <small class="form-text text-muted">Creates an approval request; it does not cancel directly.</small>
+          </div>
+          <div class="form-group col-md-3">
+            <label class="mt-4" for="edit_reschedule_allowed">Reschedule Allowed</label>
+            <label class="colorinput mx-3 mt-3">
+              <input type="checkbox" id="edit_reschedule_allowed" class="colorinput-input" v-model="dataEdit.reschedule_allowed" />
+              <span class="colorinput-color bg-primary"></span>
+            </label>
+            <small class="form-text text-muted">Allows reschedule requests when the approval workflow is enabled. Tickets move only after approval.</small>
           </div>
           <div class="form-group col-md-3">
             <label class="fw-bold mb-2 d-block">Payment Recovery Method</label>
@@ -1257,6 +1273,7 @@ export default {
         smarteye_api: "",
       };
       this.dataEdit.cancellation_allowed = Number(single.cancellation_allowed || 0) === 1;
+      this.dataEdit.reschedule_allowed = Number(single.reschedule_allowed || 0) === 1;
       this.dataEdit.other_terminal_passenger_detail =
         single.other_terminal_passenger_detail == 1 ? true : false;
       this.dataEdit.send_message =

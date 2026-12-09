@@ -637,6 +637,15 @@ export default {
                             ]
                         },
                         {
+                            name: "terminal-reschedule",
+                            allow: true,
+                            buttons: [
+                                {name: "view-reschedule-request", allow: true},
+                                {name: "approve-reschedule-request", allow: true},
+                                {name: "reject-reschedule-request", allow: true},
+                            ]
+                        },
+                        {
                             name: "counter-expenses",
                             allow: true,
                             buttons: [
