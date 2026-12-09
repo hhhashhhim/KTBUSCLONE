@@ -896,18 +896,42 @@ class BookingController extends Controller
 
 
 
+    public function reschedule(Request $request)
+    {
+        $request->merge(['rc_flag' => 1]);
+        return $this->store($request);
+    }
+
+    // Not routed: only the approval controller calls this with a stored request.
+    public function applyApprovedReschedule(Request $request)
+    {
+        \App\Support\ReschedulePermissions::authorize('approve');
+        $request->attributes->set('approved_reschedule', true);
+        return $this->singleReschedule($request);
+    }
+
     private function singleReschedule($request)
     {
-        \App\Support\BookingPermissions::authorizeBooking();
-        if (!checkPermissionButtons("reschedule-seats")) {
-            return response()->json(["Error" => ['You are not authorized to access this url']], 403);
+        $approvedRequest = $request->attributes->get('approved_reschedule') === true;
+        if (!$approvedRequest) {
+            \App\Support\BookingPermissions::authorizeBooking();
+            if (!checkForSubmenu('bookings') || !checkPermissionButtons("reschedule-seats")) {
+                return response()->json(["Error" => ['You are not authorized to access this url']], 403);
+            }
         }
 
         $transactionLevel = DB::transactionLevel();
         try {
             $request->validate([
-                'data' => ['required', 'array', 'min:1'],
+                'data' => ['required', 'array', 'min:1', 'max:100'],
                 'data.*.dataAll.id' => ['required', 'integer', 'distinct'],
+                'data.*.rescheduleDate' => ['required', 'date_format:Y-m-d'],
+                'data.*.rescheduleSchedule' => ['required', 'integer'],
+                'data.*.newDepartureTime' => ['required', 'integer'],
+                'data.*.dataDepartureCity' => ['required', 'integer'],
+                'data.*.dataDestination' => ['required', 'integer'],
+                'data.*.departure_time' => ['required', 'date_format:H:i:s'],
+                'data.*.selected_seatNo' => ['required', 'string', 'max:30'],
             ]);
             DB::beginTransaction();
             $scheduleDetail = ScheduleDetail::where([
@@ -920,6 +944,10 @@ class BookingController extends Controller
             ])->first();
             if (!$scheduleDetail) {
                 throw ValidationException::withMessages(['schedule' => 'The selected departure no longer exists. Please refresh schedules.']);
+            }
+            if ($approvedRequest && ($request->data[0]['target_schedule_date'] !== $scheduleDetail->schedule_date
+                || (int) $request->data[0]['target_bus_class_id'] !== (int) $scheduleDetail->bus_class_id)) {
+                throw ValidationException::withMessages(['schedule' => 'The target trip or bus class changed. Reject this request and select the departure again.']);
             }
             foreach ($request->data as $item) {
                 if ((int) $item['newDepartureTime'] !== (int) $scheduleDetail->schedule_id
@@ -941,6 +969,19 @@ class BookingController extends Controller
             }
             if ($oldTickets->count() !== count($request->data)) {
                 throw ValidationException::withMessages(['tickets' => 'A selected ticket has changed. Please refresh and select the tickets again.']);
+            }
+            if ($oldTickets->contains(fn ($ticket) => !in_array($ticket->type, ['booked', 'advance booking', 'over-issue'], true))) {
+                throw ValidationException::withMessages(['tickets' => 'Only active booked or reserved tickets can be rescheduled.']);
+            }
+            if ($approvedRequest) {
+                foreach ($request->data as $item) {
+                    $saved = $oldTickets->get($item['dataAll']['id']);
+                    foreach ($item['dataAll'] as $field => $value) {
+                        if ((string) $saved->getAttribute($field) !== (string) $value) {
+                            throw ValidationException::withMessages(['tickets' => 'An original ticket changed after this request. Reject it and submit a fresh request.']);
+                        }
+                    }
+                }
             }
             $paidSeats = collect($request->data)->filter(function ($item) use ($oldTickets) {
                 return $oldTickets->get($item['dataAll']['id'])->type === 'booked';
@@ -966,22 +1007,25 @@ class BookingController extends Controller
             $scheduleDepIndex = array_search($scheduleDetail->departure_id, $allFaresOfRoute);
             //Example Karachi destination will have 2 index
             $scheduleDesIndex = array_search($scheduleDetail->destination_id, $allFaresOfRoute);
-
-
-
-
-
-
+            if ($scheduleDepIndex === false || $scheduleDesIndex === false || $scheduleDepIndex >= $scheduleDesIndex) {
+                throw ValidationException::withMessages(['schedule' => 'The selected journey does not match this schedule route.']);
+            }
+            $selectedNumbers = [];
             foreach ($request->data as $key => $item) {
+                $number = SeatNumber::normalize($item['selected_seatNo']);
+                if (in_array($number, $selectedNumbers, true)) {
+                    throw ValidationException::withMessages(['seats' => 'Select a different destination seat for each ticket.']);
+                }
+                $selectedNumbers[] = $number;
                 //Seat 35
-                $tkt = Ticket::where("seat_no", $item['selected_seatNo'])
+                $occupied = Ticket::whereRaw('UPPER(TRIM(seat_no)) = ?', [$number])
                     ->where([
                         'company_id'    => Auth::user()->company_id,
                         'schedule_date' => date('Y-m-d', strtotime($scheduleDetail->schedule_date)),
                         'schedule_id'   => $schedule->id
                     ])
-                    ->first();
-                if ($tkt) {
+                    ->whereNotIn('id', $oldTickets->keys()->all())->lockForUpdate()->get();
+                foreach ($occupied as $tkt) {
                     //Check if Ticket is Booked for RWP to MORO Target is to book MORO to Karachi
                     // $ticketDepIndex will have 0 as Karachi is at index 0
                     $ticketDepIndex = array_search($tkt->departure_city_id, $allFaresOfRoute);
@@ -995,11 +1039,59 @@ class BookingController extends Controller
                     *   Condition 2 )($ticketDesIndex > $scheduleDepIndex && $ticketDesIndex <= $scheduleDesIndex)
                     *   Output 1 > 1 > 1 && 1 <= 2 Result False
                     */
-                    if (($ticketDepIndex >= $scheduleDepIndex && $ticketDepIndex < $scheduleDesIndex) // Will Check Partial Seat
-                        || ($ticketDesIndex > $scheduleDepIndex && $ticketDesIndex <= $scheduleDesIndex)
-                    ) {
-                        return response()->json(["errors" => ["Error" => ["One seat of your combination is already booked"]]], 422);
+                    if ($ticketDepIndex === false || $ticketDesIndex === false || $scheduleDepIndex === false || $scheduleDesIndex === false
+                        || ($ticketDepIndex < $scheduleDesIndex && $ticketDesIndex > $scheduleDepIndex)) {
+                        throw ValidationException::withMessages(['seats' => 'One of the selected seats is no longer available. Please select another seat.']);
                     }
+                }
+            }
+            $request->validate([
+                'data.*.selected_seatFare' => ['required', 'numeric', 'min:0'],
+                'data.*.selected_seatNo' => ['required', 'string', 'max:30'],
+                'data.*.selected_seatClass' => ['required', 'integer'],
+                'data.*.refund_amount' => ['nullable', 'numeric', 'min:0'],
+                'data.*.reason' => ['nullable', 'string', 'max:1000'],
+            ]);
+            // Never trust old fare, customer, terminal or invoice supplied by a browser.
+            $safeData = [];
+            foreach ($request->data as $item) {
+                $original = $oldTickets->get($item['dataAll']['id']);
+                $item = \Illuminate\Support\Arr::only($item, ['selected_seatNo', 'selected_seatClass', 'selected_seatFare',
+                    'rescheduleDate', 'rescheduleSchedule', 'newDepartureTime', 'dataDepartureCity', 'dataDestination',
+                    'departure_time', 'reason', 'refund_amount', 'overIssueReschedule']);
+                $item['overIssueReschedule'] = $item['overIssueReschedule'] ?? 0;
+                $item['target_schedule_date'] = $scheduleDetail->schedule_date;
+                $item['target_bus_class_id'] = $scheduleDetail->bus_class_id;
+                $item['dataAll'] = $original->only(['id', 'company_id', 'terminal_id', 'invoice_id', 'transaction_id', 'seat_no',
+                    'seat_fare', 'discount', 'bus_class_id', 'departure_city_id', 'destination_city_id', 'schedule_id',
+                    'schedule_details_id', 'schedule_date', 'schedule_time', 'date', 'customer_id', 'gender', 'type']);
+                $item['dataCustomer'] = $original->customer_id;
+                $item['existingDate'] = $original->date;
+                $item['dataSchedule'] = $scheduleDetail->schedule_id;
+                $maximumRefund = max(0, round((float) $original->seat_fare - (float) $original->discount - round((float) $item['selected_seatFare']), 2));
+                if ((float) ($item['refund_amount'] ?? 0) > $maximumRefund) {
+                    throw ValidationException::withMessages(['refund' => 'Refund exceeds the available fare difference for seat ' . $original->seat_no . '.']);
+                }
+                $safeData[] = $item;
+            }
+            $request->merge(['data' => $safeData]);
+            if ($approvedRequest || \App\Services\TerminalRescheduleService::enabled()) {
+                if (Carbon::parse($scheduleDetail->departure_date . ' ' . $scheduleDetail->departure_time)->isPast()
+                    || DropSchedule::where('company_id', Auth::user()->company_id)->where('schedule_id', $scheduleDetail->schedule_id)
+                        ->where('schedule_date', $scheduleDetail->schedule_date)->where('is_drop', 1)->exists()) {
+                    throw ValidationException::withMessages(['schedule' => 'This departure has passed or was dropped. Choose an active future departure.']);
+                }
+                $seatMap = BusClass::find($scheduleDetail->bus_class_id)->seat_map ?? [];
+                if (SeatNumber::canonicalizeMany($selectedNumbers, $seatMap) === null) {
+                    throw ValidationException::withMessages(['seats' => 'A selected seat is not in this bus seat map. Refresh and select again.']);
+                }
+            }
+            if (!$approvedRequest) {
+                $pending = app(\App\Services\TerminalRescheduleService::class)->submit($request, $oldTickets);
+                if ($pending) {
+                    DB::commit();
+                    return response()->json(['pending' => true, 'reference' => $pending->reference,
+                        'message' => 'Reschedule request ' . $pending->reference . ' submitted for approval. Original tickets remain booked; destination seats are not held until approval.']);
                 }
             }
             $old_tickets = [];
@@ -1162,9 +1254,12 @@ class BookingController extends Controller
                 "requested_host" => $request->ip(),
                 "company_id" => Auth::user()->company_id
             ]);
+            DB::afterCommit(function () use ($old_tickets, $new_tickets) {
+                try { ticketRescheduledMessage($old_tickets, $new_tickets); }
+                catch (\Throwable $e) { Log::warning('Reschedule notification failed', ['ticket_ids' => $new_tickets]); }
+            });
             DB::commit();
-            ticketRescheduledMessage($old_tickets, $new_tickets);
-            return response()->json(['success' => 'Success'], 200);
+            return response()->json(['success' => 'Success', 'new_ticket_ids' => $new_tickets], 200);
         } catch (ValidationException $e) {
             return response()->json(['errors' => $e->errors()], 422);
         } catch (\Exception $e) {

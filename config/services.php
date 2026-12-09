@@ -49,6 +49,10 @@ return [
         'approval_enabled' => env('TERMINAL_CANCELLATION_APPROVAL_ENABLED', false),
     ],
 
+    'terminal_reschedules' => [
+        'approval_enabled' => env('TERMINAL_RESCHEDULE_APPROVAL_ENABLED', false),
+    ],
+
     'travel_eye' => [
         'base_url' => env('TRAVEL_EYE_BASE_URL', 'https://hoteleye.punjab.gov.pk'),
         'verify_path' => env('TRAVEL_EYE_VERIFY_PATH', '/TravelEyeApiPost/verify'),
