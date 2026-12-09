@@ -430,7 +430,7 @@ export default {
             }
         },
         closeModal() {
-            $('.modal').click();
+            $('.modal').modal('hide');
         },
 
         async approveDock(dock) {

@@ -116,6 +116,9 @@
                                                     </tr>
                                                     </thead>
                                                     <tbody>
+                                                        <tr v-if="!tableLoading && fareTable.length === 0">
+                                                            <td colspan="10" class="text-center py-4">Select cities above to view their fares.</td>
+                                                        </tr>
                                                         <tr v-if="fareTable.length > 0">
                                                             <td colspan="7"></td>
                                                             <td><input type="checkbox" @change="allReverseSelect($event)" /></td>
@@ -139,13 +142,13 @@
                                                             <td><input type="checkbox" v-model="fareTable[i].reverse" :true-value="1" :false-value="0"/></td>
                                                             <td><input type="checkbox" v-model="fareTable[i].hide" :true-value="0" :false-value="1"/></td>
                                                             <td>
-                                                                <button class="btn btn-primary btn-sm mr-1" @click="updateFareTable(fareTable[i])" title="update Fare">Save
+                                                                <button type="button" class="btn btn-primary btn-sm mr-1" :disabled="loadingFare" @click="updateFareTable(fareTable[i])" title="update Fare">Save
                                                                 </button>
                                                             </td>
                                                         </tr>
                                                         <tr v-if="fareTable.length > 0">
                                                             <td colspan="3">
-                                                                <button class="btn btn-primary btn-sm mr-1" @click="updateFareTable(fareTable)" title="update Fare">Save All
+                                                                <button type="button" class="btn btn-primary btn-sm mr-1" :disabled="loadingFare" @click="updateFareTable(fareTable)" title="update Fare">{{ loadingFare ? 'Saving...' : 'Save All' }}
                                                                 </button>
                                                             </td>
                                                         </tr>
@@ -242,7 +245,7 @@ export default {
         return {
             loading: false,
             showDivOrHide: false,
-            tableLoading: true,
+            tableLoading: false,
             loadingFare: false,
             options: {
                 placeholder: 'HH:MM',
@@ -330,7 +333,7 @@ export default {
             this.loading = true;
             const res = await this.callApi("post", "fare-table/store", this.data);
             if (res.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.loading = false;
                 swal({
                     title: "Success",
@@ -378,8 +381,10 @@ export default {
             const res = await this.callApi("post", 'fare-table',this.entry);
             if (res.status == 200) {
                 this.fareTable = res.data.fareTable;
-                this.tableLoading = false;
-            } 
+            } else {
+                swal({title: 'Could not load fares', text: 'Please refresh the page and try again.', icon: 'error'});
+            }
+            this.tableLoading = false;
             
         },
         
@@ -464,21 +469,30 @@ export default {
         },
         
         async updateFareTable(data) {
-            let formData = Array.isArray(data) ? data : [data];
-            
+            const formData = Array.isArray(data) ? data : [data];
+            const invalid = formData.find(row => !/^\d{1,2}:[0-5]\d$/.test(row.time_difference || '')
+                || row.fare === '' || row.fare === null || !Number.isFinite(Number(row.fare))
+                || Number(row.fare) < 0 || (row.distance_in_km !== null && row.distance_in_km !== ''
+                    && (!Number.isInteger(Number(row.distance_in_km)) || Number(row.distance_in_km) < 0)));
+            if (invalid) {
+                swal({title: 'Check fare details', text: 'Enter a valid fare, distance and travel time (HH:MM) for every row before saving.', icon: 'warning'});
+                return;
+            }
+
             this.loadingFare = true;
-            this.addForm.fareClass = this.data.fare_class;
             const resUpdateFare = await this.callApi("post", 'fare-table/fare/update/multiple', {mydata:formData});
+            this.loadingFare = false;
             if (resUpdateFare.status == 200) {
-                this.loadingFare = false;
                 swal({
                     title: "Success",
-                    text: "Fare Updated Successfully!",
+                    text: resUpdateFare.data.message,
                     icon: "success",
-                    timer: 2000
                 });
-                this.getFareTable();
-
+                await this.getFareTable();
+            } else {
+                const errors = resUpdateFare.data && resUpdateFare.data.errors;
+                const message = errors ? Object.values(errors).flat().join('\n') : 'Please try again.';
+                swal({title: 'Fare not saved', text: message, icon: 'error'});
             }
         },
 

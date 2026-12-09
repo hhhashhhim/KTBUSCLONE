@@ -223,7 +223,7 @@ export default {
             this.loading = true
             const resCounter = await this.callApi("post", 'office/expenses/store', this.data);
             if (resCounter.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Expenses Added Successfully",
@@ -283,7 +283,7 @@ export default {
             this.loadingEdit = true;
             const resEdit = await this.callApi("post", 'office/expenses/update', this.dataEdit);
             if (resEdit.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Expenses updated Successfully",

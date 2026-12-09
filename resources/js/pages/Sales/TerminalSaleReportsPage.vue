@@ -32,6 +32,10 @@
                                             </div>
                                             <div v-if="groupLoadError" class="alert alert-warning">{{ groupLoadError }}</div>
                                             <div class="row sales-filter-grid">
+                                                <div class="my-2 col-md-3">
+                                                    <label>Payment method</label>
+                                                    <select class="form-control" v-model="filterSales.payment_method"><option value="">All payment methods</option><option value="cash">Cash</option><option value="qr">QR — Bank Alfalah</option></select>
+                                                </div>
                                                 <div class="col-md-6 my-2">
                                                     <label for="ticketStatusFilter">Ticket status</label>
                                                     <select id="ticketStatusFilter" class="form-control" multiple v-model="filterSales.ticket_status">
@@ -151,6 +155,7 @@
                                                 :action="$store.state.api_url + 'api/web/v1/print/pdf/terminal/sales/report'"
                                                 method="POST" ref="salePrint" target="_blank">
                                                 <input type="hidden" name="token" :value="this.$store.state.token">
+                                                <input type="hidden" name="payment_method" :value="filterSales.payment_method">
                                                 <input type="hidden" name="terminal" :value="filterSales.terminal">
                                                 <input type="hidden" name="user" :value="filterSales.user">
                                                 <input type="hidden" name="route" :value="filterSales.route">
@@ -238,6 +243,7 @@
                                                                         data.seat_no ?? 'N/A' }}</td>
                                                                     <td v-if="isColumnVisible('invoice_id')">{{
                                                                         data.invoice_id ?? 'N/A' }}
+                                                                        <small v-if="data.payment_method === 'qr'" class="d-block text-success">QR</small>
                                                                         <div v-if="data.type === 'canceled'"><span :class="isUnpaidCancellation(data) ? 'reservation-tag' : 'cancelled-tag'">{{ cancellationLabel(data) }}</span></div>
                                                                     </td>
                                                                     <td v-if="isColumnVisible('transaction_id')">{{
@@ -431,6 +437,7 @@ export default {
             },
             refundFilters: [],
             filterSales: {
+                payment_method: '',
                 ticket_status: [],
                 cancellation_scope: ['financial'],
                 terminal: 0,
@@ -572,7 +579,7 @@ export default {
             } finally { this.savingGroup = false; }
         },
         resetReportFilters() {
-            this.filterSales = { terminal: 0, user: 0, route: [], route_group_id: '', invoice_id: '', transaction_id: '', passenger_name: '', passenger_contact: '', passenger_cnic: '', fromDateTime: '', toDateTime: '', ticket_status: [], cancellation_scope: ['financial'] };
+            this.filterSales = { payment_method: '', terminal: 0, user: 0, route: [], route_group_id: '', invoice_id: '', transaction_id: '', passenger_name: '', passenger_contact: '', passenger_cnic: '', fromDateTime: '', toDateTime: '', ticket_status: [], cancellation_scope: ['financial'] };
             this.appliedSalesFilters = null;
             this.setSelectedRoutes([]);
             this.initSelect2Filters();

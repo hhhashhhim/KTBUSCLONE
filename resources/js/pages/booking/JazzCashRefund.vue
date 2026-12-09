@@ -632,8 +632,7 @@ export default {
             this.refundPercentage = "";
             this.calculatedRefundAmount = ""; // optional reset
 
-            const modal = new bootstrap.Modal(document.getElementById("refundModal"));
-            modal.show();
+            $('#refundModal').modal('show');
         },
         isRefundPending(record) {
             return Number(record?.refund_amount ?? 0) <= 0;
@@ -743,10 +742,10 @@ export default {
             this.refundAmount = '';
             this.refundReason = '';
             this.selectedRecord = null;
-            $("#refundModal").click();
+            $("#refundModal").modal('hide');
         },
         closeRefundViewModal() {
-            $("#refundDetailsModal").click();
+            $("#refundDetailsModal").modal('hide');
         },
         viewRefundDetails(record) {
             this.selectedRefund = {
@@ -756,10 +755,7 @@ export default {
                 seat_fare: record.seat_fare,
                 discount: record.discount,
             };
-            const modal = new bootstrap.Modal(
-                document.getElementById("refundDetailsModal")
-            );
-            modal.show();
+            $('#refundDetailsModal').modal('show');
         },
     },
     computed: {

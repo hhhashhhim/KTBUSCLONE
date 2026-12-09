@@ -487,6 +487,10 @@ export default {
                             allow: true,
                         },
                         {
+                            name: "booking-discount-reports",
+                            allow: true,
+                        },
+                        {
                             name: "commission",
                             allow: true,
                         },
@@ -630,6 +634,15 @@ export default {
                                 {name: "view-request", allow: true},
                                 {name: "approve-request", allow: true},
                                 {name: "reject-request", allow: true},
+                            ]
+                        },
+                        {
+                            name: "terminal-reschedule",
+                            allow: true,
+                            buttons: [
+                                {name: "view-reschedule-request", allow: true},
+                                {name: "approve-reschedule-request", allow: true},
+                                {name: "reject-reschedule-request", allow: true},
                             ]
                         },
                         {
@@ -1021,10 +1034,10 @@ export default {
             return name === 'sales' ? 'Advance-Sale' : name;
         },
         close() {
-            $(`#${this.formID}`).click();
+            $(`#${this.formID}`).modal('hide');
         },
         editClose() {
-            $(`#${this.editForm}`).click();
+            $(`#${this.editFormID}`).modal('hide');
         },
         async fetchCompany() {
             this.data.modules = this.dataEdit.modules = this.defaultModules;

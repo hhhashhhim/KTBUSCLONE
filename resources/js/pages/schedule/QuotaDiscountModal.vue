@@ -1,5 +1,5 @@
 <template>
-    <div class="modal fade" id="scheduleQuotaDiscountModal" tabindex="-1" aria-labelledby="quotaDiscountTitle" aria-hidden="true">
+    <div class="modal fade" id="scheduleQuotaDiscountModal" tabindex="-1" aria-labelledby="quotaDiscountTitle" aria-hidden="true" :data-modal-busy="saving ? 'true' : null">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <form class="modal-content" @submit.prevent="save">
                 <div class="modal-header"><h5 id="quotaDiscountTitle" class="modal-title">Quota Discount</h5><button type="button" class="close" @click="close" :disabled="saving" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
@@ -39,7 +39,7 @@ export default {
             if (this.saving) return;
             const requestId = ++this.requestId;
             this.schedule = schedule; this.rows = []; this.terminals = []; this.error = ''; this.loading = true; this.loaded = false;
-            $('#scheduleQuotaDiscountModal').modal({ backdrop: 'static', keyboard: false });
+            $('#scheduleQuotaDiscountModal').modal({ backdrop: true, keyboard: true });
             $('#scheduleQuotaDiscountModal').modal('show');
             try {
                 const response = await this.callApi('post', 'schedule/quota-discount/get', { id: schedule.id });
@@ -67,6 +67,8 @@ export default {
                     id: this.schedule.id, discounts: this.rows.map(row => ({ terminal_id: Number(row.terminal_id), percentage: Number(row.percentage) })),
                 });
                 if (response?.status !== 200) throw new Error(response?.data?.errors ? Object.values(response.data.errors).flat().join(' ') : response?.data?.message || 'Unable to save quota discounts.');
+                this.saving = false;
+                await this.$nextTick();
                 $('#scheduleQuotaDiscountModal').modal('hide');
             } catch (error) { this.error = error.message || 'Unable to save quota discounts. Please try again.'; }
             finally { this.saving = false; }

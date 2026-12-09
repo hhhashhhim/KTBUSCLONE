@@ -533,7 +533,7 @@ export default {
 
             const resCard = await this.callApi("post", "discountCard/store", data);
             if (resCard.status == 201) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Card Category Created Successfully",
@@ -596,7 +596,7 @@ export default {
             this.loading = true;
             const resUpdateCard = await this.callApi("post", 'discountCard/update', this.dataEdit);
             if (resUpdateCard.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Card Category Updated Successfully",

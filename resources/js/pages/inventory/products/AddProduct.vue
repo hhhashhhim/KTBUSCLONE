@@ -425,7 +425,7 @@ export default {
   methods: {
 
     modalcloss() {
-      $('.modal').click();
+      $('.modal').modal('hide');
     },
     viewProduct(product) {
       this.selectedProduct = { ...product };
@@ -556,7 +556,7 @@ export default {
         this.deleteId = null; // Reset
         if (response.status === 200 || response.status === 201) {
           this.loading = false;
-          $("#deleteConfirmModal").click();
+          $("#deleteConfirmModal").modal('hide');
           this.fetchProducts();
           //this.clearForm();
           return Swal.fire({

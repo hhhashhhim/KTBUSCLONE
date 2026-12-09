@@ -56,7 +56,6 @@
                                                         <label for="scheduleName" class="mb-0">Departure Time <span
                                                                 class="text-danger">*</span></label>
                                                         <select class="form-control" id="scheduleName"
-                                                            @change="setScheduleValue(); fetchScheduleData(); busDropCheck();"
                                                             v-model="addForm.id">
                                                             <option value="0">Select Departure Time</option>
                                                             <option v-for="(schedule, i) in allSchedules"
@@ -245,7 +244,8 @@
                                                 <div class="form-group mb-0">
                                                     <label for="Terminals" class="mb-0"> Terminal ID</label>
                                                     <select class="form-control" id="Terminals"
-                                                        @change="fetchScheduleData();" v-model="addForm.terminalId">
+                                                        @change="changeBookingTerminal" v-model="addForm.terminalId"
+                                                        :disabled="bookingLoading">
                                                         <option value="0">Select Terminal</option>
                                                         <option v-for="(terminal, i) in terminals" :value="terminal.id"
                                                             :key="i">{{ changeToUpperCase(terminal.city.name) }} -
@@ -277,7 +277,7 @@
                                             <div
                                                 :class="!checkForSubmenuButtons('terminal-id') ? 'col-md-12 mt-3 mb-3' : 'col-md-12 mt-3'">
                                                 <div class="row">
-                                                    <div :class="!checkForSubmenuButtons('terminal-id') ? 'col-md-4' : 'col-md-4'"
+                                                    <div :class="qrEnabled && canBookTickets ? 'col-6 col-md-3' : 'col-md-4'"
                                                         class="align-self-center">
                                                         <div class="custom-control custom-checkbox">
                                                             <input type="checkbox" class="custom-control-input"
@@ -287,12 +287,13 @@
                                                                 for="femaleCheckBox">Female</label>
                                                         </div>
                                                     </div>
-                                                    <div :class="!checkForSubmenuButtons('terminal-id') ? 'col-md-4' : 'col-md-4'"
-                                                        v-if="checkForSubmenuButtons('advance-booking')"
+                                                    <div :class="qrEnabled && canBookTickets ? 'col-6 col-md-3' : 'col-md-4'"
+                                                        v-if="!canBookTickets || checkForSubmenuButtons('advance-booking')"
                                                         class="align-self-center">
                                                         <div class="custom-control custom-checkbox">
                                                             <input type="checkbox" class="custom-control-input"
                                                                 id="bookingTypeCheckBox"
+                                                                :disabled="!canBookTickets"
                                                                 v-bind:checked="addForm.type == 'advance booking'"
                                                                 @click="changeType($event)" value="advance booking"
                                                                 name="bookingType">
@@ -300,12 +301,21 @@
                                                                 for="bookingTypeCheckBox">Advanced</label>
                                                         </div>
                                                     </div>
-                                                    <div class="col-md-4 align-self-center">
+                                                    <div :class="qrEnabled && canBookTickets ? 'col-6 col-md-3' : 'col-md-4'" class="align-self-center">
                                                         <div class="custom-control custom-checkbox">
                                                             <input type="checkbox" class="custom-control-input"
                                                                 id="bookingTypeCheckBox1" v-model="showDropdown">
                                                             <label class="custom-control-label"
                                                                 for="bookingTypeCheckBox1">Banks</label>
+                                                        </div>
+                                                    </div>
+                                                    <div v-if="qrEnabled && canBookTickets" class="col-6 col-md-3 align-self-center">
+                                                        <div class="custom-control custom-checkbox">
+                                                            <input type="checkbox" class="custom-control-input"
+                                                                id="bookingPayWithQr" v-model="paymentMethod"
+                                                                true-value="qr" false-value="cash" :disabled="bookingLoading">
+                                                            <label class="custom-control-label" for="bookingPayWithQr"
+                                                                title="Unchecked: Cash. QR tickets are confirmed only after bank verification.">Pay with QR</label>
                                                         </div>
                                                     </div>
 
@@ -384,12 +394,14 @@
                                                     v-on:click="add()" :disabled="bookingLoading"
                                                     v-on:keyup.enter="add()">
                                                     {{
-                                                        this.addForm.type == 'advance booking' ? 'Reserved Seat' :
-                                                            'Generate Ticket'
+                                                        !canBookTickets || this.addForm.type == 'advance booking' ? 'Reserve Seat' :
+                                                            (paymentMethod === 'qr' ? 'Generate QR & reserve seats' : 'Generate Ticket')
                                                     }}
                                                 </button>
                                             </div>
                                             <div class="text-center mb-2">
+                                                <BookingQrPayment ref="qrPayment" v-model="paymentMethod" :can-book="canBookTickets" @availability="qrEnabled = $event" @confirmed="qrPaymentConfirmed" />
+                                                <p v-if="!canBookTickets" class="text-info mb-2" role="status">Reservation-only access. An authorized user must confirm payment and book the ticket.</p>
                                                 <a v-if="checkForSubmenuButtons('drop-schedule') && !hideDivButtonsDrop"
                                                     href="#" class="btn btn-outline-secondary mr-1 btn-sm"
                                                     @click="revertDropSchedule()" :disabled="revertScheduleButton">
@@ -891,7 +903,7 @@
                                                         v-if="checkForSubmenuButtons('duplicate-ticket')"
                                                         @click="duplicateTicket(singleSeat)">Duplicate Ticket
                                                     </button>
-                                                    <button @click="revertOverIssueFunction(singleSeat)" type="button"
+                                                    <button v-if="canBookTickets" @click="revertOverIssueFunction(singleSeat)" type="button"
                                                         class="btn btn-info ml-2" :disabled="loadingRevertButton">{{
                                                             loadingRevertButton ? 'Loading...' : 'Revert Over Issue'
                                                         }}
@@ -1706,7 +1718,7 @@
                             <div class="row mb-3">
                                 <div class="col-md-12">
                                     <button type="button" class=" shadow-style btn btn-primary ml-2"
-                                        v-if="this.allRescheduleButton && checkForSubmenuButtons('reschedule-seats')"
+                                        v-if="canBookTickets && this.allRescheduleButton && checkForSubmenuButtons('reschedule-seats')"
                                         @click="allRescheduleData(); this.rescheduleData.rescheduleSchedule = 0; this.seatMapReschedule = false">Reschedule
                                         All
                                     </button>
@@ -1816,7 +1828,7 @@
                                                         @click="passDataToEltModel(innerItem)">
                                                         Add ELT
                                                     </button>
-                                                    <button v-if="checkForSubmenuButtons('reschedule-seats')"
+                                                    <button v-if="canBookTickets && checkForSubmenuButtons('reschedule-seats')"
                                                         type="button" class="btn btn-primary ml-2"
                                                         @click="passDataToRescheduleModel(innerItem); this.rescheduleData.rescheduleSchedule = 0; this.seatMapReschedule = false">Reschedule
                                                     </button>
@@ -2038,6 +2050,7 @@
 </template>
 
 <script>
+import { canBookTickets } from '../../helpers/bookingPermissions';
 import Add from "../../components/Add.vue";
 import Edit from "../../components/Edit.vue";
 import Delete from "../../components/Delete.vue";
@@ -2046,11 +2059,13 @@ import ReschedulePopup from "./popup/ReschedulePopup.vue";
 import OverIssuePopup from "./popup/OverIssuePopup.vue";
 import DetailsModal from "./popup/DetailsModal.vue";
 import TicketActivityModal from "../Sales/TicketActivityModal.vue";
+import BookingQrPayment from './BookingQrPayment.vue';
 
 
 export default {
     name: "BookingPage",
     components: {
+        BookingQrPayment,
         Add,
         Edit,
         Delete,
@@ -2158,6 +2173,8 @@ export default {
             editAble: true,
             editAbleELT: true,
             getSchedule: false,
+            scheduleListRequest: 0,
+            seatMapRequest: 0,
             showBookingDiv: false,
             showReBookingDiv: false,
             cancelLoading: false,
@@ -2191,6 +2208,8 @@ export default {
             rescheduleRefundAmount: 0,
             eltIds: "",
             bookingLoading: false,
+            paymentMethod: 'cash',
+            qrEnabled: false,
             EltButton: false,
             loadingRescheduleButton: false,
             dropScheduleButton: false,
@@ -2360,8 +2379,10 @@ export default {
             // scheduleName
             const scheduleName = $('#scheduleName');
             scheduleName.on('change', (e) => {
-                this.addForm.schedule = e.target.value;
-                this.setScheduleValue(e);
+                this.addForm.id = e.target.value;
+                if (!this.setScheduleValue(e)) {
+                    return;
+                }
                 this.fetchScheduleData();
                 this.busDropCheck();
             });
@@ -2485,16 +2506,16 @@ export default {
             $(".modal").modal('hide');
         },
         closeEltDetail() {
-            $("#elt_detail_modal").click();
+            $("#elt_detail_modal").modal('hide');
         },
         closeOverIssueDetail() {
-            $("#overIssue_detail_modal").click();
+            $("#overIssue_detail_modal").modal('hide');
         },
         closeElt() {
             $("#addELTModel").modal('hide');
         },
         closeMessageModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         closeReschedule() {
             this.rescheduleRefundAmount = 0;
@@ -2543,6 +2564,11 @@ export default {
         },
 
         changeType: function (e) {
+            if (!this.canBookTickets) {
+                this.addForm.type = 'advance booking';
+                e.target.checked = true;
+                return;
+            }
             if (e.target.checked) {
                 this.addForm.type = 'advance booking';
             } else {
@@ -2757,8 +2783,12 @@ export default {
         },
 
         setScheduleValue(event) {
-            this.addForm.departure_time = this.allSchedules[event.target.selectedIndex - 1].departure_city_time;
-            this.addForm.schedule = this.allSchedules[event.target.selectedIndex - 1].schedule_id;
+            const selectedId = Number(event?.target?.value ?? this.addForm.id);
+            const schedules = Object.values(this.allSchedules || {});
+            const selected = schedules.find(schedule => Number(schedule.id) === selectedId);
+            this.addForm.departure_time = selected?.departure_city_time || '';
+            this.addForm.schedule = selected?.schedule_id || 0;
+            return Boolean(selected);
         },
 
         setRescheduleValue(event) {
@@ -2912,7 +2942,7 @@ export default {
 
                 this.messageData.title = "";
                 this.messageData.body = "";
-                $(".modal").click();
+                $(".modal").modal('hide');
             }
             this.messageLoader = false;
         },
@@ -3246,7 +3276,12 @@ export default {
             }
         },
 
-        async fetchSpecificSchedules() {
+        async changeBookingTerminal() {
+            // Refresh the terminal's departure list, keeping the same dated trip only if visible.
+            return this.fetchSpecificSchedules(this.addForm.id);
+        },
+
+        async fetchSpecificSchedules(preserveDetailId = null) {
 
             if (this.checkForSubmenuButtons('previous-date')) {
 
@@ -3297,10 +3332,28 @@ export default {
             // Continue normal schedule fetch
             // =============================
 
+            const requestId = ++this.scheduleListRequest;
+            ++this.seatMapRequest; // Ignore responses for the previous terminal/trip.
+            this.resetArrays();
+            this.addForm.totalFare = 0;
+            this.addForm.totalAmount = 0;
+            this.addForm.discount = '';
+            this.terminalDiscount = 'N/A';
+            this.appliedDiscount = 'N/A';
+            this.appliedSurcharge = 'N/A';
+            this.allowedSeats = 0;
             this.getSchedule = true;
             this.showBookingDiv = false;
-            this.allSchedules = {};
+            this.allSchedules = [];
+            this.addForm.id = 0;
             this.addForm.schedule = 0;
+            this.addForm.departure_time = '';
+
+            if (!this.addForm.date || !Number(this.addForm.departureCity) || !Number(this.addForm.destinationCity)) {
+                this.getSchedule = false;
+                this.loading = false;
+                return;
+            }
 
             const data = {
                 departure_city_id: this.addForm.departureCity,
@@ -3310,19 +3363,28 @@ export default {
             };
 
             const resFetchSchedule = await this.callApi("post", "booking/fetchSchedule", data);
+            if (requestId !== this.scheduleListRequest) return;
 
             if (resFetchSchedule.status == 200) {
                 if (resFetchSchedule.data && resFetchSchedule.data.length != 0) {
                     this.getSchedule = false;
                     this.allSchedules = resFetchSchedule.data;
-                    $('#scheduleName').select2();
+                    const retained = Object.values(this.allSchedules).find(item => Number(item.id) === Number(preserveDetailId));
+                    if (retained) {
+                        this.addForm.id = retained.id;
+                        this.setScheduleValue({ target: { value: retained.id } });
+                    }
+                    await this.$nextTick();
+                    if (requestId !== this.scheduleListRequest) return;
+                    $('#scheduleName').select2().val(this.addForm.id).trigger('change.select2');
                 } else {
                     this.addForm.schedule = 0;
                     this.showBookingDiv = false;
                 }
             }
 
-            this.fetchScheduleData();
+            this.getSchedule = false;
+            return this.fetchScheduleData();
         },
 
 
@@ -3334,6 +3396,7 @@ export default {
                 departure_city_id: parseInt(this.rescheduleData.dataDepartureCity),
                 destination_city_id: this.rescheduleData.rescheduleDestinationCity,
                 date: this.rescheduleData.rescheduleDate,
+                terminal: this.addForm.terminalId,
             }
             const resFetchSchedule = await this.callApi("post", "booking/fetchSchedule", data);
             if (resFetchSchedule.status == 200) {
@@ -3651,6 +3714,9 @@ export default {
             }
         },
         async fetchScheduleData() {
+            const requestId = ++this.seatMapRequest;
+            const terminalId = this.addForm.terminalId;
+            const isCurrent = () => requestId === this.seatMapRequest && String(terminalId) === String(this.addForm.terminalId);
             if (this.addForm.terminalId == 0 && this.$store.state.user.terminal_id == null) {
                 return swal({
                     title: "Required!",
@@ -3696,12 +3762,14 @@ export default {
             if (this.addForm.schedule != 0 && this.addForm.date && this.addForm.departureCity != 0 && this.addForm.destinationCity != 0) {
                 const resSelected = await this.callApi("post", "booking/schedule/selected", {
                     id: this.addForm.schedule,
+                    schedule_detail_id: this.addForm.id,
                     date: this.addForm.date,
                     departureCity: this.addForm.departureCity,
                     destinationCity: this.addForm.destinationCity,
                     dropTerminal: this.addForm.terminalId,
                     departure_time: this.addForm.departure_time,
                 });
+                if (!isCurrent()) return;
                 if (resSelected.status != 200) {
                     this.loading = false;
                     this.showBookingDiv = false;
@@ -3724,6 +3792,7 @@ export default {
                     this.loading = false
                     this.showBookingDiv = true;
                     this.schedule = resSelected.data;
+                    this.addForm.departure_time = resSelected.data.selected_departure_time || this.addForm.departure_time;
                     this.totalSeats = 0;
                     this.BusNo = resSelected.data.bus_no;
                     this.totalSeatsBooked = 0;
@@ -3764,8 +3833,9 @@ export default {
                 this.addForm.totalAmount = 0;
                 this.addForm.discount = '';
                 const terminalSeats = await this.callApi("post", "booking/terminal/seats", {
-                    terminal_id: this.$store.state.user.terminal_id,
+                    terminal_id: terminalId,
                 });
+                if (!isCurrent()) return;
                 const restDiscount = await this.callApi("post", "booking/schedule/terminal/discount/fetch", {
                     id: this.addForm.schedule,
                     date: this.addForm.date,
@@ -3773,15 +3843,19 @@ export default {
                     destinationCity: this.addForm.destinationCity,
                     dropTerminal: this.addForm.terminalId,
                 });
+                if (!isCurrent()) return;
                 const resFetchDiscountSurcharge = await this.callApi("post", "booking/discount/surcharge/fetch", {
                     schedule_id: this.addForm.schedule,
+                    dropTerminal: terminalId,
                 });
+                if (!isCurrent()) return;
                 const responseEltDetails = await this.callApi("post", "booking/booked/seats/elt/detail", {
                     id: this.addForm.schedule,
                     date: this.addForm.date,
                     departureCity: this.addForm.departureCity,
                     destinationCity: this.addForm.destinationCity,
                 });
+                if (!isCurrent()) return;
 
                 const resFetchOverIssueSeat = await this.callApi("post", "booking/fetch/over/issue/seat", {
                     id: this.addForm.schedule,
@@ -3789,6 +3863,7 @@ export default {
                     departureCity: this.addForm.departureCity,
                     destinationCity: this.addForm.destinationCity,
                 });
+                if (!isCurrent()) return;
                 if (resFetchOverIssueSeat.status == 200) {
                     this.overIssueSeatsRevert = resFetchOverIssueSeat.data
                     if (resFetchOverIssueSeat.data.length == 0) {
@@ -3850,6 +3925,9 @@ export default {
 
                     }
                 }
+                this.getSchedule = false;
+            } else {
+                this.loading = false;
                 this.getSchedule = false;
             }
         },
@@ -4185,6 +4263,9 @@ export default {
 
         // update Form After  advanced Booked seat
         async updateBookedSeat(data) {
+            if (!this.canBookTickets && data.type === 'advance booking') {
+                return swal({ title: 'Reservation only', text: 'Ask an authorized user to confirm this reservation.', icon: 'info' });
+            }
             if (this.runUpdateFun == true) {
                 if (data.type == 'advance booking' && data.type != 0 && data.type != 'booked') {
                     let index = this.advanceSeat.indexOf(data.seatNo);
@@ -4393,6 +4474,12 @@ export default {
         ,
 
         async add() {
+            if (!this.canBookTickets) {
+                if (this.addForm.flag == 1 || this.addForm.alreadyBookedId?.length) {
+                    return swal({ title: 'Reservation only', text: 'Ask an authorized user to confirm this reservation.', icon: 'info' });
+                }
+                this.addForm.type = 'advance booking';
+            }
             if (this.addForm.departureCity == 0) {
                 return swal({
                     title: "Required!",
@@ -4536,7 +4623,21 @@ export default {
             }
             this.bookingLoading = true;
             const payload = { ...this.addForm };
-            console.log('booking payload discount debug', payload);
+            if (this.paymentMethod === 'qr') {
+                try {
+                    if (await this.$refs.qrPayment.start(payload)) {
+                        this.selectedSeats.length = 0;
+                        this.resetArrays();
+                        this.addForm.selectedSeats = [];
+                        this.addForm.selectedSeatsFare = [];
+                        this.addForm.selectedSeatsClass = [];
+                        this.addForm.totalFare = 0;
+                        this.addForm.totalAmount = 0;
+                        this.fetchScheduleData();
+                    }
+                } finally { this.bookingLoading = false; }
+                return;
+            }
             const resTicket = await this.callApi("post", "booking/store", payload);
             if (resTicket.status == 200) {
                 iziToast.success({
@@ -4546,6 +4647,8 @@ export default {
                     hideAfter: 1000
                 });
                 const bookType = this.addForm.type;
+                const terminalId = payload.terminalId;
+                const detailId = this.addForm.id;
                 const departureTime = this.addForm.departure_time;
                 const date = this.addForm.date;
                 this.addForm = {
@@ -4569,7 +4672,8 @@ export default {
                 this.selectedOption = null;
                 this.ticketsIds = resTicket.data.ids;
                 this.addForm.date = date;
-                this.addForm.terminalId = resTicket.data.authTerminalId;
+                this.addForm.terminalId = terminalId;
+                this.addForm.id = detailId;
                 this.addForm.gender = 1;
                 this.addForm.type = bookType;
                 this.addForm.departure_time = departureTime;
@@ -4627,6 +4731,12 @@ export default {
             }
         },
 
+        qrPaymentConfirmed(payment) {
+            if (payment.status !== 'paid' || !payment.ids) return;
+            this.ticketsIds = payment.ids;
+            this.fetchScheduleData();
+            this.$nextTick(() => { if (this.$refs.refTicket) this.$refs.refTicket.submit(); });
+        },
         async resendSms(invoice_id, type) {
             const resMessage = await this.callApi("post", "booking/whatsapp/message", { invoice_id: invoice_id, type: type });
             if (resMessage.status == 200) {
@@ -5488,19 +5598,30 @@ export default {
                 remainingRefund -= single.refund_amount;
             });
             this.loadingRescheduleButton = true;
-            const resReschedule = await this.callApi("post", "booking/store", { 'data': this.mainAllRescheduleData, "rc_flag": 1 });
+            let resReschedule;
+            try {
+                resReschedule = await this.callApi("post", "booking/store", { 'data': this.mainAllRescheduleData, "rc_flag": 1 });
+            } catch (_) {
+                swal({ title: "Connection interrupted", text: "Refresh the tickets and reschedule requests before retrying; your request may already have been saved.", icon: "error" });
+                return;
+            } finally {
+                this.loadingRescheduleButton = false;
+            }
             if (resReschedule.status == 200) {
                 this.loadingRescheduleButton = false;
                 swal({
-                    title: "Success",
-                    text: "Seat Reschedule Successfully",
+                    title: resReschedule.data.pending ? "Request Submitted" : "Success",
+                    text: resReschedule.data.pending ? resReschedule.data.message : "Seat Reschedule Successfully",
                     icon: "success",
-                    timer: 2000
+                    timer: resReschedule.data.pending ? 6000 : 2000
                 });
                 this.fetchScheduleData();
                 this.fetchReScheduleData();
                 this.closeModal();
             } else {
+                if (resReschedule.status !== 422) {
+                    swal({ title: "Unable to reschedule", text: resReschedule.data?.message || "Please check your permissions and try again.", icon: "error" });
+                }
                 if (resReschedule.status == 422) {
                     this.loadingRescheduleButton = false;
                     if (this.showQuotaError(resReschedule)) return;
@@ -5761,15 +5882,11 @@ export default {
     },
 
     watch: {
-        'addForm.terminalId': function (newVal) {
-            if (!this.$store.state.user) {
-                return;
-            }
-
-            this.$store.commit("updateUser", {
-                ...this.$store.state.user,
-                terminal_id: newVal,
-            });
+        canBookTickets: {
+            immediate: true,
+            handler(allowed) {
+                if (!allowed) this.addForm.type = 'advance booking';
+            },
         },
         hasAnySeatSelected(val) {
             if (!val) {
@@ -5791,6 +5908,9 @@ export default {
     },
 
     computed: {
+        canBookTickets() {
+            return canBookTickets(this.$store.state.user, this.$store.state.permissions);
+        },
         disabledOptions() {
             const now = new Date();
             return this.allSchedules.filter(option => new Date(option.departure_date + ' ' + option.departure_time) < now);

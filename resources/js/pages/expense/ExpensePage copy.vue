@@ -294,7 +294,7 @@ export default {
 
     methods: {
         closeModal() {
-            $("#accountModal").click();
+            $("#accountModal").modal('hide');
         },
         clearForm: function () {
             this.data = {};

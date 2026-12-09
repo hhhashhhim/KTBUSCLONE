@@ -82,7 +82,7 @@ export default {
     },
     methods: {
         close(){
-            $(`#${this.hideForm}`).click();
+            $(this.$el).modal('hide');
         },
     },
 };

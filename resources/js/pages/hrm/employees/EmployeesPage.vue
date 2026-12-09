@@ -101,7 +101,7 @@
                                                         <td>{{ employee.added_by.name }}</td>
                                                         <td>
                                                             <button data-target="#addUser" data-toggle="modal"
-                                                                    v-if="employee.user_id == '0' || employee.user_id == null"
+                                                                    v-if="checkForSubmenuButtons('add-employee') && (employee.user_id == '0' || employee.user_id == null)"
                                                                     @click="this.userData.employee_id = employee.id"
                                                                     class="btn btn-info mx-1" title="Add User Account">
                                                                 <i class="fa fa-user-plus"></i>
@@ -246,7 +246,7 @@
                     </div>
                     <div class="form-group col-md-4" v-if="this.addForm.EmployeeType == '0'">
                         <label for="department">Department<span class="text-danger ml-1">*</span></label>
-                        <div class="float-right badge badge-primary mx-0 mb-1" style="cursor: pointer"
+                        <div v-if="checkForSubmenuButtons('add-department')" class="float-right badge badge-primary mx-0 mb-1" style="cursor: pointer"
                              data-toggle="modal" data-target="#addDepartmentModal" @click="clearDepartmentForm()"> Add
                             New
                         </div>
@@ -259,7 +259,7 @@
                     </div>
                     <div class="form-group col-md-4" v-if="this.addForm.EmployeeType == '0'">
                         <label for="designation">Designation<span class="text-danger ml-1">*</span></label>
-                        <div class="float-right badge badge-primary mx-0 mb-1" style="cursor: pointer"
+                        <div v-if="checkForSubmenuButtons('add-designation')" class="float-right badge badge-primary mx-0 mb-1" style="cursor: pointer"
                              data-toggle="modal" data-target="#addDesignationModal" @click="clearDesignationForm()"> Add
                             New
                         </div>
@@ -812,20 +812,20 @@ export default {
             window.removeEventListener('keydown', this.enterKey);
             window.removeEventListener('keydown', this.altM);
         }
-        await this.fetchEmployees();
         this.permissions = this.$store.state.permissions;
+        await this.fetchEmployees();
     },
 
 
     methods: {
         closeDep() {
-            $("#addDepartmentModal").click();
+            $("#addDepartmentModal").modal('hide');
         },
         closeDes() {
-            $("#addDesignationModal").click();
+            $("#addDesignationModal").modal('hide');
         },
         closeUser() {
-            $("#addUser").click();
+            $("#addUser").modal('hide');
         },
         async addUserAccount() {
             if (this.userData.name == "" || typeof this.userData.name == 'undefined')
@@ -1144,12 +1144,14 @@ export default {
         },
 
         async fetchEmployees() {
-            const resAllTerminals = await this.callApi("post", 'settings/tickets/terminals');
+            const resFormOptions = await this.callApi("post", 'hrm/employee/form-options');
             const resCities = await this.callApi("post", "hrm/employee/cities");
-            if (resAllTerminals.status == 200) {
-                this.terminals = resAllTerminals.data
+            if (resFormOptions.status == 200) {
+                this.terminals = resFormOptions.data.terminals;
+                this.editDepartments = resFormOptions.data.departments;
+                this.roles = resFormOptions.data.roles;
             } else {
-                console.log(resAllTerminals);
+                console.log(resFormOptions);
             }
             if (resCities.status == 200) {
                 this.destinationCities = resCities.data;
@@ -1164,20 +1166,6 @@ export default {
             } else {
                 console.log(resEmployeeIndex);
             }
-            const resFetchDepartment = await this.callApi("post", 'hrm/department');
-            if (resFetchDepartment.status == 200) {
-                this.editDepartments = resFetchDepartment.data
-
-            } else {
-                console.log(resFetchDepartment);
-            }
-            const roleRes = await this.callApi("post", "role");
-            if (roleRes.status == 200) {
-                this.roles = roleRes.data;
-            } else {
-                console.log(roleRes)
-            }
-
             setTimeout(function () {
                 $("#employee_table").DataTable();
             }, 300);
@@ -1372,7 +1360,7 @@ export default {
             this.loading = true;
             const resEmployeeAdd = await this.callApi("post", "hrm/employee/store", formData, config);
             if (resEmployeeAdd.status == 201) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Employee record Successfully Created!",
@@ -1508,7 +1496,7 @@ export default {
             
             const resEmployeeUpdate = await this.callApi("post", 'hrm/employee/update', formData, config);
             if (resEmployeeUpdate.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success!",
                     text: "Employee Record Updated Successfully",
@@ -1587,7 +1575,7 @@ export default {
             this.loading = true;
             const resHide = await this.callApi("post", 'hrm/employee/hide', {id:this.delId});
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Employee Deleted Successfully",

@@ -408,7 +408,7 @@ export default {
                     this.title = "";
                     this.body = "";
                     this.date = "";
-                    $('.modal').click();
+                    $('.modal').modal('hide');
                     this.messageLoading = false;
                 } else {
                     this.messageLoading = false;

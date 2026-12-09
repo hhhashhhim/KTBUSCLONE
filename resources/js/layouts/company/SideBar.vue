@@ -23,6 +23,8 @@
                         </span>
                     </a>
                     <ul class="dropdown-menu">
+                        <!-- Legacy steps remain available by route; the direct stock pages replace their menus. -->
+                        <template v-if="false">
                         <li class="dropdown">
                             <router-link class="nav-link text-capitalize d-flex justify-content-between"
                                 :to="{ name: 'MR' }">
@@ -53,18 +55,15 @@
                                     }}</span>
                             </router-link>
                         </li>
+                        </template>
                         <li class="dropdown">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'stockInward' }">
                                 <span><i class="fa fa-warehouse"></i> Stock Inward</span>
-                                <span class="badge badge-secondary" style="width: 25px; padding: 6px;">{{ posQty || 0
-                                    }}</span>
                             </router-link>
                         </li>
                         <li class="dropdown">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'stockOutward' }">
                                 <span><i class="fa fa-warehouse"></i> Stock Outward</span>
-                                <span class="badge badge-secondary" style="width: 25px; padding: 6px;">{{ mrsQty || 0
-                                    }}</span>
                             </router-link>
                         </li>
                         <!-- <li class="dropdown" v-if="checkForSubmenu('terminals')">
@@ -209,6 +208,11 @@
                                 <i class="fas fa-clock"></i> Closed Trip Report
                             </router-link>
                         </li>
+                        <li class="dropdown" v-if="canViewBookingDiscountReports()">
+                            <router-link class="nav-link text-capitalize" :to="{ name: 'booking-discount-reports' }">
+                                <i class="fas fa-tags"></i> Booking Discount Reports
+                            </router-link>
+                        </li>
                         <li class="dropdown" v-if="checkForSubmenu('expenses')">
                             <router-link class="nav-link text-capitalize" :to="{ name: 'office-expenses-page' }">
                                 <i class="fas fa-bookmark"></i> Office Expenses
@@ -330,6 +334,11 @@
                                     :aria-label="terminalCancellationPendingCount + ' pending requests'">
                                     {{ terminalCancellationPendingCount }}
                                 </span>
+                            </router-link>
+                        </li>
+                        <li class="dropdown" v-if="checkForSubmenu('terminal-reschedule')">
+                            <router-link class="nav-link text-capitalize" :to="{ name: 'terminal-reschedule-requests' }">
+                                <i class="fas fa-exchange-alt"></i> Terminal Reschedule
                             </router-link>
                         </li>
                         <li class="dropdown" v-if="checkForSubmenu('counter-expenses')">
@@ -765,6 +774,11 @@ export default {
                 });
             }
             return valid;
+        },
+        canViewBookingDiscountReports() {
+            const reports = (this.permissions || []).find(module => module.name === 'reports');
+            const hasNewPermission = (reports?.childs || []).some(child => child.name === 'booking-discount-reports');
+            return this.checkForSubmenu(hasNewPermission ? 'booking-discount-reports' : 'close-trip');
         },
        
        async getTerminalCancellationPendingCount() {

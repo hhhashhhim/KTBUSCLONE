@@ -276,7 +276,7 @@ export default {
             if (res.status === 201) {
                 this.heads();
                 this.addData = { ...this.addDataReset};
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     icon: 'success',
                     title: 'Success',
@@ -324,7 +324,7 @@ export default {
             const res = await this.callApi("post", "accounts/heads/update", this.editData);
             if (res.status === 200) {
                 this.heads();
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     icon: 'success',
                     title: 'Success',

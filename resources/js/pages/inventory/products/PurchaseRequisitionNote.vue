@@ -161,7 +161,7 @@
           <div class="modal-content shadow rounded-3">
             <div class="modal-header border-bottom">
               <h5 class="modal-title">PRN Details - <span class="fw-semibold">PRN-{{ selectedPRN?.id }}</span></h5>
-              <button type="button" class="btn btn-close" data-bs-dismiss="modal" aria-label="Close"> &times; </button>
+              <button type="button" class="close" data-dismiss="modal" aria-label="Close"> &times; </button>
             </div>
             <div class="modal-body" v-if="selectedPRN">
               <div class="row mb-3">
@@ -196,7 +196,7 @@
               </div>
             </div>
             <div class="modal-footer bg-light border-top">
-              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+              <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
             </div>
           </div>
         </div>

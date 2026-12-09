@@ -615,7 +615,7 @@ export default {
             return false;
         },
         closeModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         phoneFormat: function (string) {
             return (string.replace(/(\d{4})(\d{7})/, "$1-$2"));
@@ -1062,7 +1062,7 @@ export default {
             this.loading = true;
             const resHide = await this.callApi("post", 'user/hide', { id: this.delId });
             if (resHide.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "User Deleted Successfully",

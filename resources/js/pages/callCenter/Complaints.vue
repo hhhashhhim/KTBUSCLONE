@@ -22,19 +22,19 @@
             <article v-for="call in loading || error ? [] : calls" :key="call.id" :id="'complaint-' + call.id" tabindex="-1" class="cc-work-item cc-complaint-item" :aria-label="call.reference">
                 <div>
                     <div class="cc-card-header compact"><h3>{{ call.reference }} · {{ call.caller_name || 'Caller not recorded' }}</h3><span class="cc-status" :class="call.status">{{ call.status === 'closed' ? 'Closed' : 'Open' }}</span></div>
-                    <p class="cc-muted">{{ call.caller_phone || 'No phone recorded' }} · {{ time(call.called_at) }}</p>
+                    <p class="cc-muted">Added {{ time(call.called_at) }} by {{ call.agent?.name || 'Former agent' }} · Passenger: {{ call.passenger?.name || call.caller_name || 'Not recorded' }}</p>
+                    <p v-if="call.caller_phone" class="cc-muted">Phone: {{ call.caller_phone }}</p>
                     <p v-if="journeySummary(call)" class="cc-muted">{{ journeySummary(call) }}</p>
                     <p class="cc-complaint-text">{{ call.remarks || 'No complaint description recorded.' }}</p>
-                    <p class="cc-muted">Recorded by {{ call.agent?.name || '—' }}<span> · Responsible: {{ call.assignee?.name || 'Unassigned' }}</span> <button v-if="canAssign && call.status !== 'closed'" type="button" class="cc-link" :disabled="!!saving" :aria-expanded="!!assignments[call.id]" @click="toggleAssignment(call)">{{ assignments[call.id] ? 'Cancel change' : 'Change' }}</button></p>
+                    <p class="cc-muted">Responsible: {{ assigneeNames(call) }} <button v-if="canAssign && call.status !== 'closed'" type="button" class="cc-link" :disabled="!!saving" :aria-expanded="!!assignments[call.id]" @click="toggleAssignment(call)">{{ assignments[call.id] ? 'Cancel change' : 'Change' }}</button></p>
                     <form v-if="assignments[call.id]" class="cc-complaint-assignment" @submit.prevent="assignComplaint(call)">
-                        <label :for="'complaint-assignee-' + call.id">Responsible person</label>
+                        <label :for="'complaint-assignee-' + call.id">Responsible people</label>
                         <p v-if="assignments[call.id].loading" class="cc-muted" role="status">Loading people…</p>
                         <div v-else class="cc-search-row">
-                            <select v-cc-select2 :id="'complaint-assignee-' + call.id" v-model="assignments[call.id].selected" :disabled="!!saving || !assignments[call.id].agents.length">
-                                <option value="" disabled>Choose person</option>
+                            <select v-cc-select2 :id="'complaint-assignee-' + call.id" v-model="assignments[call.id].selected" multiple :disabled="!!saving || !assignments[call.id].agents.length">
                                 <option v-for="agent in assignments[call.id].agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
                             </select>
-                            <button type="submit" class="cc-button small" :disabled="!!saving || !assignments[call.id].selected || Number(assignments[call.id].selected) === Number(call.assigned_to) || !!drafts[call.id]?.trim()">{{ saving === call.id && savingAction === 'assign' ? 'Assigning…' : 'Assign' }}</button>
+                            <button type="submit" class="cc-button small" :disabled="!!saving || !assignments[call.id].selected.length || sameAssignees(assignments[call.id].selected, callAssigneeIds(call)) || !!drafts[call.id]?.trim()">{{ saving === call.id && savingAction === 'assign' ? 'Assigning…' : 'Assign' }}</button>
                         </div>
                         <p v-if="drafts[call.id]?.trim()" class="cc-muted">Save your remarks before assigning.</p>
                         <p v-if="assignments[call.id].error" class="cc-field-error" role="alert">{{ assignments[call.id].error }}</p>
@@ -51,7 +51,7 @@
                         <ol v-if="histories[call.id]?.items.length">
                             <li v-for="entry in histories[call.id].items" :key="entry.id">
                                 <strong>{{ entry.kind === 'assignment' ? 'Responsibility changed' : entry.kind === 'follow_up' ? 'Follow-up call · ' + entry.reference : entry.kind === 'closed' ? 'Closed — closing remarks' : 'Update' }}</strong>
-                                <p v-if="entry.kind === 'assignment'" class="cc-complaint-text">{{ entry.from_assignee?.name || 'Unassigned' }} → {{ entry.to_assignee?.name || 'Unassigned' }}</p>
+                                <p v-if="entry.kind === 'assignment'" class="cc-complaint-text">{{ entry.from_assignees?.map(person => person.name).join(', ') || entry.from_assignee?.name || 'Unassigned' }} → {{ entry.to_assignees?.map(person => person.name).join(', ') || entry.to_assignee?.name || 'Unassigned' }}</p>
                                 <p v-else class="cc-complaint-text">{{ entry.remarks || 'No conversation notes recorded.' }}</p>
                                 <p class="cc-muted">{{ time(entry.created_at) }} · {{ entry.actor?.name || 'Former agent' }}</p>
                                 <p v-if="entry.kind === 'follow_up' && entry.callback_at" class="cc-muted">Next callback: {{ time(entry.callback_at) }}</p>
@@ -90,7 +90,7 @@ export default {
     computed: {
         targetId() { return this.$route.query.complaint || ''; },
         canAssign() { return !!(this.options.permissions.view_complaints && this.options.permissions.update && this.options.permissions.assign_calls); },
-        dirty() { return Object.values(this.drafts).some(value => value?.trim()) || this.calls.some(call => this.assignments[call.id]?.selected && Number(this.assignments[call.id].selected) !== Number(call.assigned_to)); },
+        dirty() { return Object.values(this.drafts).some(value => value?.trim()) || this.calls.some(call => this.assignments[call.id]?.selected?.length && !this.sameAssignees(this.assignments[call.id].selected, this.callAssigneeIds(call))); },
         remarksLabel() { return this.options.permissions.update_complaints ? this.options.permissions.close_complaints ? 'Update / closing remarks' : 'Update' : 'Closing remarks'; },
         instructions() {
             if (this.options.permissions.update_complaints) return this.options.permissions.close_complaints ? 'Add an update, or add closing remarks and close the complaint.' : 'Add progress updates while keeping complaints open.';
@@ -102,6 +102,9 @@ export default {
     beforeUnmount() { this.sequence++; window.removeEventListener('beforeunload', this.beforeUnload); },
     methods: {
         time: displayTime,
+        callAssigneeIds(call) { return call.assignees?.length ? call.assignees.map(agent => agent.id) : (call.assigned_to ? [call.assigned_to] : []); },
+        assigneeNames(call) { return call.assignees?.length ? call.assignees.map(agent => agent.name).join(', ') : call.assignee?.name || 'Unassigned'; },
+        sameAssignees(left, right) { return JSON.stringify([...left].map(Number).sort((a, b) => a - b)) === JSON.stringify([...right].map(Number).sort((a, b) => a - b)); },
         journeySummary(call) { return [call.complaint_from_city || call.complaint_to_city ? `${call.complaint_from_city || '—'} → ${call.complaint_to_city || '—'}` : '', call.complaint_bus_time ? `Bus ${call.complaint_bus_time}` : '', call.complaint_seat_number ? `Seat ${call.complaint_seat_number}` : ''].filter(Boolean).join(' · '); },
         selectMode(mode) { this.mode = mode; this.fetchCalls(1); },
         async fetchCalls(page = this.pagination.current_page) {
@@ -149,25 +152,25 @@ export default {
             else this.loadAssignees(call);
         },
         async loadAssignees(call) {
-            this.assignments[call.id] = { selected: call.assigned_to || '', agents: [], loading: true, error: '', loadFailed: false };
+            this.assignments[call.id] = { selected: this.callAssigneeIds(call), agents: [], loading: true, error: '', loadFailed: false };
             const state = this.assignments[call.id];
             try {
                 const agents = await request(this, 'get', `calls/${call.id}/complaint-assignees`);
                 if (this.assignments[call.id] !== state) return;
                 state.agents = agents;
-                if (!agents.some(agent => Number(agent.id) === Number(state.selected))) state.selected = '';
+                state.selected = state.selected.filter(id => agents.some(agent => Number(agent.id) === Number(id)));
                 if (!agents.length) state.error = 'No eligible people are available for this complaint.';
             } catch (error) { if (this.assignments[call.id] === state) { state.error = error.message; state.loadFailed = true; } }
             finally { if (this.assignments[call.id] === state) state.loading = false; }
         },
         async assignComplaint(call) {
             const state = this.assignments[call.id];
-            if (!this.canAssign || this.saving || call.status === 'closed' || !state?.selected || Number(state.selected) === Number(call.assigned_to) || this.drafts[call.id]?.trim()) return;
+            if (!this.canAssign || this.saving || call.status === 'closed' || !state?.selected.length || this.sameAssignees(state.selected, this.callAssigneeIds(call)) || this.drafts[call.id]?.trim()) return;
             this.saving = call.id; this.savingAction = 'assign'; state.error = ''; this.notice = '';
             try {
-                const saved = await request(this, 'post', `calls/${call.id}/assign-complaint`, { assigned_to: Number(state.selected), expected_assigned_to: call.assigned_to || null });
+                const saved = await request(this, 'post', `calls/${call.id}/assign-complaint`, { assigned_to_ids: state.selected.map(Number), expected_assigned_to: call.assigned_to || null, expected_assigned_to_ids: this.callAssigneeIds(call) });
                 delete this.assignments[call.id];
-                this.notice = `${call.reference} assigned to ${saved.assignee?.name || 'the selected person'}.`;
+                this.notice = `${call.reference} assigned to ${this.assigneeNames(saved)}.`;
                 if (saved.can_view === false) {
                     this.calls = this.calls.filter(item => item.id !== call.id);
                     this.pagination.total = Math.max(0, this.pagination.total - 1);

@@ -21,6 +21,7 @@ import BusesPage from "./pages/buses/BusesPage.vue";
 import BusClassPage from "./pages/buses/BusClassPage.vue";
 import BookingPage from "./pages/booking/BookingPage.vue";
 import OnlineTerminalCancellationRequestsPage from "./pages/booking/OnlineTerminalCancellationRequestsPage.vue";
+import TerminalRescheduleRequestsPage from "./pages/booking/TerminalRescheduleRequestsPage.vue";
 import ScheduleClosingPage from "./pages/schedule/ScheduleClosingPage.vue";
 import ScheduleUnclosingPage from "./pages/schedule/ScheduleUnclosingPage.vue";
 import ScheduleCommissionClosingPage from "./pages/schedule/ScheduleCommissionClosingPage.vue";
@@ -69,6 +70,7 @@ import AdvanceSaleReportsPage from "./pages/Sales/AdvanceSaleReportsPage.vue";
 import TerminalCommissionReportsPage from "./pages/Sales/TerminalCommissionReportsPage.vue";
 import TerminalSaleReportsPage from "./pages/Sales/TerminalSaleReportsPage.vue";
 import TerminalDiscountReportsPage from "./pages/Sales/TerminalDiscountReportsPage.vue";
+import BookingDiscountReportsPage from "./pages/Sales/BookingDiscountReportsPage.vue";
 import ScheduleDropReportPage from "./pages/ScheduleDrop/ScheduleDropReportPage.vue";
 import ConfirmCancellationPage from "./pages/Cancel/ConfirmCancelationPage.vue";
 import OverIssuePage from "./pages/Cancel/OverIssuePage.vue";
@@ -227,6 +229,11 @@ const routes = [
         path: url + "booking/online-terminals/cancellations",
         component: OnlineTerminalCancellationRequestsPage,
         name: "online-terminal-cancellation-requests",
+    },
+    {
+        path: url + "booking/terminals/reschedules",
+        component: TerminalRescheduleRequestsPage,
+        name: "terminal-reschedule-requests",
     },
     {
         path: url + "booking/jazzcashrefund",
@@ -464,6 +471,11 @@ const routes = [
         path: url + "reports/summary/close/trip",
         component: CloseSummeryReportPage,
         name: "summery-report",
+    },
+    {
+        path: url + "reports/booking/discounts",
+        component: BookingDiscountReportsPage,
+        name: "booking-discount-reports",
     },
     {
         path: url + "office/expenses",

@@ -8,6 +8,7 @@ import common from './common.js';
 import store from './store.js';
 import  router  from './routes.js';
 import globalFunctions from './helpers/GlobalFunctions.js'
+import { installModalLifecycle } from './helpers/modalLifecycle';
 
 window.Swal = require('sweetalert2');
 
@@ -20,6 +21,7 @@ const syncPersistedState = async () => {
 
 const bootstrapApplication = async () => {
     const app = createApp();
+    installModalLifecycle(app, router);
 
     Object.keys(globalFunctions).forEach((key) => {
         app.config.globalProperties[`$${key}`] = globalFunctions[key]

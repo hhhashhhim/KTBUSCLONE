@@ -105,15 +105,16 @@
                                                                                 <div class="alert alert-danger"
                                                                                      style="background-color: #f2dede !important">
                                                                                     <div v-if="menus.buttons">
-                                                                <span v-for="(button, k) in menus.buttons" :key="j">
+                                                                <span v-for="(button, k) in menus.buttons" :key="button.name">
                                                                     <input type="checkbox"
                                                                            :value="true"
-                                                                           v-model="button.allow" :id="button.name"/>
+                                                                           v-model="button.allow" :id="button.name" :disabled="isAdminRole && button.name === 'can-book-ticket'"/>
                                                                     <label class="text-capitalize text-bold mx-2"
                                                                            :for="button.name"
                                                                            style="color: black"> {{
-                                                                            button.name
+                                                                            displayPermissionName(button.name)
                                                                         }}</label>
+                                                                    <small v-if="button.name === 'can-book-ticket'" class="d-block mb-2">Allow paid bookings and reservation confirmation. Uncheck for reservation-only access. Existing Booking roles have this enabled by default.</small>
                                                                 </span>
                                                                                     </div>
                                                                                     <div v-else><span
@@ -262,6 +263,7 @@ export default {
             return res?.data?.message || fallback;
         },
         displayPermissionName(name) {
+            if (name === 'can-book-ticket') return 'Can Book / Confirm Ticket';
             const mobileNames = {'mobile-app':'Mobile App','mobile-app-overview':'Overview','mobile-app-users':'App Users','mobile-app-bookings':'Bookings & Seats','mobile-app-payments':'Payments & Exceptions','mobile-app-content':'Fleet & Content','mobile-app-reports':'Reports','mobile-app-settings':'App Settings','mobile-app-notifications':'Notifications','mobile-app-activity':'Activity & Audit'};
             return mobileNames[name] || (name === 'sales' ? 'Advance Sale' : name === 'call-center' ? 'Call Center' : name);
         },

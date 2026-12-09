@@ -12,11 +12,11 @@
                                     Update Meter Reading
                                 </a>
 
-                                <a v-if="checkForSubmenuButtons('add-irregular-maintenance')" href="#"
-                                    data-target="#maintenance_add" data-toggle="modal" class="btn btn-info mx-1"
-                                    @click="dueMaintenanceFrom(data = null, 1)">
+                                <button v-if="checkForSubmenuButtons('add-irregular-maintenance')" type="button"
+                                    class="btn btn-info mx-1"
+                                    @click.stop="dueMaintenanceFrom(null, 1)">
                                     Irregular Maintenance
-                                </a>
+                                </button>
 
                                 <a v-if="checkForSubmenuButtons('link-maintenance')" href="#" data-toggle="modal"
                                     :data-target="'#' + linkFormID" class="btn btn-primary" @click="clearForm()">
@@ -140,7 +140,8 @@
             </div>
 
             <!-- Add Modal Maintenance-->
-            <Add :heading="'Due Maintenance Add'" :errors="this.validationErrors" :success="success" :formID="formID">
+            <Add :heading="'Due Maintenance Add'" :errors="this.validationErrors" :success="success" :formID="formID"
+                :data-modal-busy="maintenanceSaving ? 'true' : null">
                 <div class="row">
                     <!-- Fleet -->
                     <div class="form-group col-md-6">
@@ -197,8 +198,8 @@
                 </div>
 
                 <template v-slot:button>
-                    <button type="button" class="btn btn-primary" @click="dueMaintenanceAdd" :disabled="loading">
-                        {{ loading ? 'Loading...' : 'Add' }}
+                    <button type="button" class="btn btn-primary" @click="dueMaintenanceAdd" :disabled="maintenanceSaving">
+                        {{ maintenanceSaving ? 'Saving...' : 'Add' }}
                     </button>
                 </template>
             </Add>
@@ -337,9 +338,8 @@
                                         <td>
                                             <button
                                                 v-if="checkForSubmenuButtons('add-maintenance') && single.due == true"
-                                                class="btn btn-primary mx-1" data-target="#maintenance_add"
-                                                data-toggle="modal"
-                                                @click="dueMaintenanceFrom({ bus_id: single.bus_id, part_id: single.part_id, dueType: (single.maintenance_days && single.maintenance_days_date) ? 'days' : 'reading', maintenance_days: single.maintenance_days, maintenance_days_date: single.maintenance_days_date }, 0)"
+                                                type="button" class="btn btn-primary mx-1"
+                                                @click.stop="dueMaintenanceFrom({ bus_id: single.bus_id, part_id: single.part_id, dueType: (single.maintenance_days && single.maintenance_days_date) ? 'days' : 'reading', maintenance_days: single.maintenance_days, maintenance_days_date: single.maintenance_days_date }, 0)"
                                                 title="Add Maintenance"> <i class="fas fa-plus"></i> </button>
 
 
@@ -870,6 +870,7 @@ export default {
             linkFormID: "link_add",
             editLinkFormID: "editLinking_form",
             formID: "maintenance_add",
+            maintenanceSaving: false,
             readingFormID: "reading_update",
             loading: false,
             checkDisable: false,
@@ -964,14 +965,17 @@ export default {
             this.reverseRoute = 1;
         },
         closeModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
         closeinspectionModal() {
-            $("#inspectionModal").click();
+            $("#inspectionModal").modal('hide');
         },
         async fetchData() {
             const fleetRes = await this.callApi("post", "fleet/maintenance/due");
             if (fleetRes.status === 200) {
+                if ($.fn.dataTable.isDataTable('#maintenance_table')) {
+                    $('#maintenance_table').DataTable().destroy();
+                }
                 this.mainData = fleetRes.data.mainData;
                 this.fleets = fleetRes.data.busDrop;
                 this.parts = fleetRes.data.partDrop;
@@ -979,22 +983,21 @@ export default {
                 this.partData = fleetRes.data.partChart;
             }
 
-            setTimeout(() => {
+            await this.$nextTick();
+            if (!$.fn.dataTable.isDataTable('#maintenance_table')) {
                 $('#maintenance_table').DataTable({
                     ordering: false
                 });
-            }, 300);
+            }
 
-            // ✅ Close modal after reload
-
-            $(".modal").click();
+            // Fetching data must not dismiss a form the user is currently editing.
         },
 
         getStatusClass(percentage) {
             if (percentage >= 20) return "bg-success";
             return "bg-danger";                          // Critical
         },
-        async dueMaintenanceFrom(data, type) {
+        resetMaintenanceForm(data = null, type = '') {
             this.postData.maintenanceType = type;
             this.postData.fleetId = data ? data.bus_id : '';
             this.postData.partId = data ? data.part_id : '';
@@ -1003,14 +1006,19 @@ export default {
             this.postData.companyPaid = "";
             this.postData.evidence = "";
             this.postData.detail = "";
+            this.postData.days = "";
+            this.postData.date = "";
 
             $("#imageField").val('');
             this.checkDisable = !!data;
-
-            // no showDaysInput / showDateInput logic anymore
-            this.$nextTick(() => {
-                $('#maintenance_add').modal('show');
-            });
+        },
+        async dueMaintenanceFrom(data, type) {
+            if (this.maintenanceSaving) return;
+            this.resetMaintenanceForm(data, type);
+            // One owner for opening: a Bootstrap data-toggle on the same button
+            // can toggle this dialog back off after Vue's nextTick opens it.
+            await this.$nextTick();
+            $('#maintenance_add').modal('show');
         },
 
         async fetchDueFleetDetail(id) {
@@ -1166,7 +1174,7 @@ export default {
             if (res.status === 200) {
                 this.loading = false;
                 $('#maintenance_table').DataTable().destroy();
-                $('#maintenance_udpate').click();
+                $('#maintenance_udpate').modal('hide');
                 this.editData = {
                     maintenanceId: "",
                     maintenanceType: "",
@@ -1213,66 +1221,44 @@ export default {
             }
         },
         async dueMaintenanceAdd() {
+            if (this.maintenanceSaving) return;
             if (!this.postData.fleetId || !this.postData.partId || !this.postData.currentReading ||
                 !this.postData.amount || !this.postData.companyPaid || !this.postData.evidence || !this.postData.detail) {
-                return Swal.fire({
-                    icon: "error",
-                    title: "Error",
-                    text: "Please Fill All Required Fields",
-                    timer: 2000,
-                    showConfirmButton: false
-                });
+                return Swal.fire({ icon: 'error', title: 'Required fields', text: 'Please fill all required fields.' });
             }
 
-            this.loading = true;
-            const config = { headers: { 'content-type': 'multipart/form-data' } };
-            let formData = new FormData();
-            formData.append('fleetId', this.postData.fleetId);
-            formData.append('partId', this.postData.partId);
-            formData.append('currentReading', this.postData.currentReading);
-            formData.append('amount', this.postData.amount);
-            formData.append('companyPaid', this.postData.companyPaid);
-            formData.append('evidence', this.postData.evidence);
-            formData.append('detail', this.postData.detail);
-            formData.append('maintenanceType', this.postData.maintenanceType);
-
-            const res = await this.callApi("post", "fleet/maintenance/due/add", formData, config);
-
-            if (res.status === 201) {
-                // ✅ Close all modals first
-                $(".modal").modal("hide");
-
-
-                setTimeout(() => {
-                    Swal.fire({
-                        icon: "success",
-                        title: "Success",
-                        text: "Maintenance Added",
-                        timer: 2000,
-                        showConfirmButton: false
-                    });
-                }, 400); // adjust delay if needed
-
-                this.resetForm();
-                await this.fetchData();
-            } else if (res.status === 422) {
-                let errorContent = "";
-                let count = 0;
-                for (const key in res.data.errors) {
-                    res.data.errors[key].forEach((element) => {
-                        errorContent += (++count) + " - " + element + "\n";
-                    });
+            this.maintenanceSaving = true;
+            let saved = false;
+            try {
+                const config = { headers: { 'content-type': 'multipart/form-data' } };
+                const formData = new FormData();
+                for (const field of ['fleetId', 'partId', 'currentReading', 'amount', 'companyPaid', 'evidence', 'detail', 'maintenanceType']) {
+                    formData.append(field, this.postData[field]);
                 }
-                Swal.fire({
-                    icon: "error",
-                    title: "Error",
-                    text: errorContent,
-                    timer: 2000,
-                    showConfirmButton: false
-                });
-            }
+                const res = await this.callApi('post', 'fleet/maintenance/due/add', formData, config);
+                if (res?.status !== 201) {
+                    const errors = res?.data?.errors || res?.data?.Error;
+                    throw new Error(errors ? Object.values(errors).flat().join('\n') : res?.data?.message || 'Unable to save maintenance. Please try again.');
+                }
 
-            this.loading = false;
+                saved = true;
+                this.maintenanceSaving = false;
+                await this.$nextTick();
+                // Only dismiss the maintenance workflow after the API confirms success.
+                $('#maintenance_add, #showDetails').modal('hide');
+                this.resetMaintenanceForm();
+                await this.fetchData();
+                Swal.fire({ icon: 'success', title: 'Success', text: 'Maintenance added successfully.' });
+            } catch (error) {
+                Swal.fire({
+                    icon: saved ? 'warning' : 'error',
+                    title: saved ? 'Maintenance saved' : 'Unable to save maintenance',
+                    text: saved ? 'Maintenance was saved, but the list could not refresh. Reload this page; do not add it again.'
+                        : error.message || 'Unable to save maintenance. Please try again.',
+                });
+            } finally {
+                this.maintenanceSaving = false;
+            }
         },
         async readingUpdate() {
             // validation for empty data
@@ -1288,7 +1274,7 @@ export default {
             this.loading = true;
             const res = await this.callApi("post", "fleet/meter/reading/update", this.readingData);
             if (res.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.loading = false;
                 $('#maintenance_table').DataTable().destroy();
                 this.readingData.fleetId = "";
@@ -1450,7 +1436,7 @@ export default {
             const res = await this.callApi("post", "fleet/part/link", data);
 
             if (res.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 this.loading = false;
                 $('#maintenance_table').DataTable().destroy();
 
@@ -1560,7 +1546,7 @@ export default {
             const res = await this.callApi("post", "fleet/part/link/update", data);
 
             if (res.status === 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 $('#maintenance_table').DataTable().destroy();
 
                 this.edit.fleetId = "";

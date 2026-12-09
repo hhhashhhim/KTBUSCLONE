@@ -391,7 +391,7 @@ export default {
     const res = await this.callApi("post", "expenses/categories/store", payload);
 
     if (res.status == 201) {
-        $(".modal").click();
+        $(".modal").modal('hide');
         swal({
             title: "Success",
             text: "Category Created Successfully Named as " + res.data.name,
@@ -444,7 +444,7 @@ export default {
             const resEdit = await this.callApi("post", 'expenses/categories/update', this.dataEdit);
 
             if (resEdit.status == 200) {
-                $(".modal").click();
+                $(".modal").modal('hide');
                 swal({
                     title: "Success",
                     text: "Category updated Successfully",

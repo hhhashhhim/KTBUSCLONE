@@ -157,7 +157,7 @@ export default {
             this.finalData.total_amount = this.addData.amounts.reduce((acc, val) => acc + parseFloat(val || 0), 0);
         },
         closeModal() {
-            $(".modal").click();
+            $(".modal").modal('hide');
         },
     }
 }

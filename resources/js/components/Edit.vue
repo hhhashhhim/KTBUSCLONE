@@ -44,8 +44,7 @@ export default {
     },
     methods:{
         close(){
-            $(`#${this.editForm}`).click();
-            $(`#${this.editForm}`).modal('hide');
+            $(this.$el).modal('hide');
         }
     },
     watch:{

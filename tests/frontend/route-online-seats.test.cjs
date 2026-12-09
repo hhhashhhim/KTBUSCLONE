@@ -1,0 +1,34 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { parse, compileTemplate } = require('@vue/compiler-sfc');
+const filename = 'resources/js/pages/route/RoutePage.vue';
+const { descriptor, errors } = parse(fs.readFileSync(filename, 'utf8'));
+assert.deepEqual(errors, []);
+assert.deepEqual(compileTemplate({ source: descriptor.template.content, filename, id: 'route-online-seats' }).errors, []);
+const source = descriptor.script.content.replace(/^import .*;\r?\n/gm, '').replace('export default', 'module.exports =');
+const moduleMock = { exports: {} };
+vm.runInNewContext(source, { module: moduleMock, Add: {}, Edit: {}, Hide: {}, vueMask: {},
+    document: { querySelector: () => ({ getAttribute: () => '' }) } });
+const component = moduleMock.exports;
+const state = { ...component.data(), terminals: [{ id: 1, name: 'Bookkaru' }, { id: 2, name: 'Bookme' }, { id: 3, name: 'Website' }],
+    dataEdit: { terminals: ['1', '2'], online_seat_choices: '1,2,3' } };
+state.syncOnlineTerminalSeats = component.methods.syncOnlineTerminalSeats.bind(state);
+state.syncOnlineTerminalSeats();
+assert.deepEqual(JSON.parse(JSON.stringify(state.onlineTerminalSeats)), { 1: '1,2,3', 2: '1,2,3' });
+state.onlineTerminalSeats[1] = '1,2'; state.onlineTerminalSeats[2] = '5,6';
+state.syncOnlineTerminalSeats();
+assert.equal(state.onlineTerminalSeats[1], '1,2');
+assert.equal(state.onlineTerminalSeats[2], '5,6');
+assert.deepEqual(component.computed.selectedEditOnlineTerminals.call(state).map(t => t.name), ['Bookkaru', 'Bookme']);
+state.dataEdit.terminals = ['2'];
+assert.deepEqual(component.computed.selectedEditOnlineTerminals.call(state).map(t => t.name), ['Bookme']);
+state.dataEdit.terminals = ['1', '2', '3'];
+state.onlineTerminalSeats[2] = '';
+state.syncOnlineTerminalSeats();
+assert.equal(state.onlineTerminalSeats[1], '1,2', 'Deselect/reselect keeps edits');
+assert.equal(state.onlineTerminalSeats[2], '', 'Explicit unrestricted selection is not replaced by legacy defaults');
+assert.equal(state.onlineTerminalSeats[3], '1,2,3', 'Newly selected terminal inherits existing default');
+assert.match(descriptor.script.content, /terminal_seat_choices: \(this.dataEdit.terminals \|\| \[\]\).map/);
+assert.match(descriptor.template.content, /v-model="onlineTerminalSeats\[terminal.id\]"/);
+console.log('PASS per-terminal route seat controls: template, legacy defaults, independent edits, blank override and terminal selection.');
