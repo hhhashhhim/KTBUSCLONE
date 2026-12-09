@@ -323,7 +323,11 @@ class BookingController extends Controller
     }
     public function store(Request $request)
     {
-        \Log::info('booking request discount debug', $request->all());
+        if (isset($request->rc_flag) || $request->flag == 1 || $request->type !== 'advance booking') {
+            \App\Support\BookingPermissions::authorizeBooking();
+        }
+        // Internal-only attribute. Never allow a client to mark a ticket QR-paid.
+        $qrPending = $request->attributes->get('qr_pending', false) === true;
 
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
@@ -334,6 +338,10 @@ class BookingController extends Controller
         ], [
             'discount.min' => 'Discount cannot be a negative amount.',
         ]);
+        if (!isset($request->rc_flag)) {
+            $request->validate(['type' => ['required', 'in:booked,advance booking']]);
+            $request->merge(['terminalId' => \App\Support\BookingTerminalContext::resolve($request->terminalId)->id]);
+        }
         /*
         * Validation Types on Ticket Must be
         * 1) Target => Same ticket for same departure and designation must not be same
@@ -389,6 +397,9 @@ class BookingController extends Controller
                         if ($reservations->count() !== count($request->alreadyBookedId)) {
                             throw ValidationException::withMessages(['quota' => 'One or more selected reservations changed. Please refresh and select them again.']);
                         }
+                        if ($reservations->contains(function ($ticket) { return !empty($ticket->qr_payment_id); })) {
+                            throw ValidationException::withMessages(['qr' => 'These seats are linked to a QR payment. Use Check QR payment; do not collect cash again.']);
+                        }
                         $replacedIds = $reservations->pluck('id')->all();
                     }
                     $paidSeats = $request->flag == 1 ? $reservations->pluck('seat_no')->all() : $request->selectedSeats;
@@ -430,15 +441,19 @@ class BookingController extends Controller
                         if ($card->discount_type == 'percentage') {
                             $amountInPercent = (int)$card->percentage_discount * $request->pointsUseInput;
                             $finalAmountDiscount = (int)(($request->totalFare * $amountInPercent) / 100);
-                            $cardAssign->update([
-                                'starting_points' => $cardAssign->starting_points - $request->pointsUseInput,
-                            ]);
+                            if ($qrPending) {
+                                $request->attributes->set('qr_points_use', ['id' => $cardAssign->id, 'points' => (float) $request->pointsUseInput]);
+                            } else {
+                                $cardAssign->update(['starting_points' => $cardAssign->starting_points - $request->pointsUseInput]);
+                            }
                         }
                         if ($card->discount_type == 'flat') {
                             $finalAmountDiscount = (int)$card->flat_discount * $request->pointsUseInput;
-                            $cardAssign->update([
-                                'starting_points' => $cardAssign->starting_points - $request->pointsUseInput,
-                            ]);
+                            if ($qrPending) {
+                                $request->attributes->set('qr_points_use', ['id' => $cardAssign->id, 'points' => (float) $request->pointsUseInput]);
+                            } else {
+                                $cardAssign->update(['starting_points' => $cardAssign->starting_points - $request->pointsUseInput]);
+                            }
                         }
                     }
                     if (!is_null($request->customerCNIC)) {
@@ -480,7 +495,11 @@ class BookingController extends Controller
 
                             // Only increment if points calculated
                             if ($addPoint > 0) {
-                                $checkCard->increment("starting_points", $addPoint);
+                                if ($qrPending) {
+                                    $request->attributes->set('qr_points_earn', ['id' => $checkCard->id, 'points' => (float) $addPoint]);
+                                } else {
+                                    $checkCard->increment("starting_points", $addPoint);
+                                }
                             }
                         }
                     }
@@ -488,6 +507,9 @@ class BookingController extends Controller
                 // -----------------------------
                 // Discount Card application (after OTP verification)
                 // -----------------------------
+                $discountAssign = null;
+                $discountCard = null;
+                $discountFromCard = 0;
                 if (bookingUsesDiscount($request) && $request->boolean('discount_otp_valid')) {
                     $discountAssign = DiscountAssign::where('company_id', Auth::user()->company_id)
                         ->when($request->discountCardId, function ($query) use ($request) {
@@ -611,7 +633,7 @@ class BookingController extends Controller
                 //Reservation To Booking
                 if (isset($request->flag) && $request->flag == 1) {
                     //If Reserved seat is converted into Issued/Booked
-                    $allTicket = updateAdvancedSeat($request, $invoice, $finalAmountDiscount);
+                    $allTicket = updateAdvancedSeat($request, $invoice, $finalAmountDiscount, $discountAssign, $discountCard, $discountFromCard);
 
                     ActivityLog::create([
                         "activity_by"    => Auth::user()->id,
@@ -694,8 +716,12 @@ class BookingController extends Controller
                             'online_terminal'     => Terminal::find($request->terminalId ?? Auth::user()->terminal_id)->is_online_terminal,
                             'remarks'             => $request->remarks,
                             'gender'              => $request->gender,
-                            'type'                => $request->type,
+                            'type'                => $qrPending ? 'advance booking' : $request->type,
                             'discount_type'       => ticketDiscountType($request),
+                            'discount_card_assign_id' => $discountAssign ? $discountAssign->id : null,
+                            'discount_card_type_id' => $discountCard ? $discountCard->id : null,
+                            'discount_card_category_name' => $discountCard ? $discountCard->name : null,
+                            'discount_card_amount' => $discountAssign && !$request->discount ? round($discountFromCard / count($request->selectedSeats), 2) : 0,
                             'booked_time'         => date("Y-m-d H:i:s"),
                             'added_by'            => Auth::user()->id,
                             'updated_by'          => Auth::user()->id,
@@ -707,6 +733,9 @@ class BookingController extends Controller
                         ]);
                         if (!empty($quotaDiscountQuotes[$i]['quota_discount'])) {
                             $ticket->update(['quota_discount' => $quotaDiscountQuotes[$i]['quota_discount']]);
+                        }
+                        if (!$qrPending && $ticket->type === 'booked' && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'payment_method')) {
+                            $ticket->update(['payment_method' => $ticket->online_terminal ? 'online' : 'cash']);
                         }
                         if ($isPartial == 1) {
                             TicketIsPartial::create([
@@ -726,7 +755,7 @@ class BookingController extends Controller
                             ]);
                         }
 
-                        if ($request->type == 'advance booking') {
+                        if ($ticket->type == 'advance booking') {
                             TicketAdvancedBooked::create([
                                 'company_id'          => Auth::user()->company_id,
                                 'departure_city_id'   => $ticket->departure_city_id,
@@ -747,7 +776,7 @@ class BookingController extends Controller
                     }
                     ActivityLog::create([
                         "activity_by"    => Auth::user()->id,
-                        "message"        => Auth::user()->name . " | stored ticket ($request->type) | time : $detail->schedule_date $detail->departure_time | seat no :" . json_encode($request->selectedSeats) . " --- " . json_encode($request->selectedSeatsFare),
+                        "message"        => Auth::user()->name . " | stored ticket (" . ($qrPending ? 'QR pending' : $request->type) . ") | time : $detail->schedule_date $detail->departure_time | seat no :" . json_encode($request->selectedSeats) . " --- " . json_encode($request->selectedSeatsFare),
                         "requested_host" => $request->ip(),
                         "company_id"     => Auth::user()->company_id
                     ]);
@@ -760,7 +789,7 @@ class BookingController extends Controller
                 // call runs after the booking response and cannot roll back or
                 // delay the customer's booking if Travel Eye is unavailable.
                 foreach ($allTicket as $ticketId) {
-                    VerifyTravelEyeTicket::dispatchAfterResponse($ticketId);
+                    if (!$qrPending) { VerifyTravelEyeTicket::dispatchAfterResponse($ticketId); }
                 }
 
                 return [
@@ -867,17 +896,42 @@ class BookingController extends Controller
 
 
 
+    public function reschedule(Request $request)
+    {
+        $request->merge(['rc_flag' => 1]);
+        return $this->store($request);
+    }
+
+    // Not routed: only the approval controller calls this with a stored request.
+    public function applyApprovedReschedule(Request $request)
+    {
+        \App\Support\ReschedulePermissions::authorize('approve');
+        $request->attributes->set('approved_reschedule', true);
+        return $this->singleReschedule($request);
+    }
+
     private function singleReschedule($request)
     {
-        if (!checkPermissionButtons("reschedule-seats")) {
-            return response()->json(["Error" => ['You are not authorized to access this url']], 403);
+        $approvedRequest = $request->attributes->get('approved_reschedule') === true;
+        if (!$approvedRequest) {
+            \App\Support\BookingPermissions::authorizeBooking();
+            if (!checkForSubmenu('bookings') || !checkPermissionButtons("reschedule-seats")) {
+                return response()->json(["Error" => ['You are not authorized to access this url']], 403);
+            }
         }
 
         $transactionLevel = DB::transactionLevel();
         try {
             $request->validate([
-                'data' => ['required', 'array', 'min:1'],
+                'data' => ['required', 'array', 'min:1', 'max:100'],
                 'data.*.dataAll.id' => ['required', 'integer', 'distinct'],
+                'data.*.rescheduleDate' => ['required', 'date_format:Y-m-d'],
+                'data.*.rescheduleSchedule' => ['required', 'integer'],
+                'data.*.newDepartureTime' => ['required', 'integer'],
+                'data.*.dataDepartureCity' => ['required', 'integer'],
+                'data.*.dataDestination' => ['required', 'integer'],
+                'data.*.departure_time' => ['required', 'date_format:H:i:s'],
+                'data.*.selected_seatNo' => ['required', 'string', 'max:30'],
             ]);
             DB::beginTransaction();
             $scheduleDetail = ScheduleDetail::where([
@@ -890,6 +944,10 @@ class BookingController extends Controller
             ])->first();
             if (!$scheduleDetail) {
                 throw ValidationException::withMessages(['schedule' => 'The selected departure no longer exists. Please refresh schedules.']);
+            }
+            if ($approvedRequest && ($request->data[0]['target_schedule_date'] !== $scheduleDetail->schedule_date
+                || (int) $request->data[0]['target_bus_class_id'] !== (int) $scheduleDetail->bus_class_id)) {
+                throw ValidationException::withMessages(['schedule' => 'The target trip or bus class changed. Reject this request and select the departure again.']);
             }
             foreach ($request->data as $item) {
                 if ((int) $item['newDepartureTime'] !== (int) $scheduleDetail->schedule_id
@@ -906,8 +964,24 @@ class BookingController extends Controller
             $oldTickets = Ticket::where('company_id', Auth::user()->company_id)
                 ->whereIn('id', array_column(array_column($request->data, 'dataAll'), 'id'))
                 ->lockForUpdate()->get()->keyBy('id');
+            if ($oldTickets->contains(function ($ticket) { return !empty($ticket->qr_payment_id); })) {
+                throw ValidationException::withMessages(['qr' => 'QR-linked tickets cannot be rescheduled here. Please ask Accounts to review the payment first.']);
+            }
             if ($oldTickets->count() !== count($request->data)) {
                 throw ValidationException::withMessages(['tickets' => 'A selected ticket has changed. Please refresh and select the tickets again.']);
+            }
+            if ($oldTickets->contains(fn ($ticket) => !in_array($ticket->type, ['booked', 'advance booking', 'over-issue'], true))) {
+                throw ValidationException::withMessages(['tickets' => 'Only active booked or reserved tickets can be rescheduled.']);
+            }
+            if ($approvedRequest) {
+                foreach ($request->data as $item) {
+                    $saved = $oldTickets->get($item['dataAll']['id']);
+                    foreach ($item['dataAll'] as $field => $value) {
+                        if ((string) $saved->getAttribute($field) !== (string) $value) {
+                            throw ValidationException::withMessages(['tickets' => 'An original ticket changed after this request. Reject it and submit a fresh request.']);
+                        }
+                    }
+                }
             }
             $paidSeats = collect($request->data)->filter(function ($item) use ($oldTickets) {
                 return $oldTickets->get($item['dataAll']['id'])->type === 'booked';
@@ -933,22 +1007,25 @@ class BookingController extends Controller
             $scheduleDepIndex = array_search($scheduleDetail->departure_id, $allFaresOfRoute);
             //Example Karachi destination will have 2 index
             $scheduleDesIndex = array_search($scheduleDetail->destination_id, $allFaresOfRoute);
-
-
-
-
-
-
+            if ($scheduleDepIndex === false || $scheduleDesIndex === false || $scheduleDepIndex >= $scheduleDesIndex) {
+                throw ValidationException::withMessages(['schedule' => 'The selected journey does not match this schedule route.']);
+            }
+            $selectedNumbers = [];
             foreach ($request->data as $key => $item) {
+                $number = SeatNumber::normalize($item['selected_seatNo']);
+                if (in_array($number, $selectedNumbers, true)) {
+                    throw ValidationException::withMessages(['seats' => 'Select a different destination seat for each ticket.']);
+                }
+                $selectedNumbers[] = $number;
                 //Seat 35
-                $tkt = Ticket::where("seat_no", $item['selected_seatNo'])
+                $occupied = Ticket::whereRaw('UPPER(TRIM(seat_no)) = ?', [$number])
                     ->where([
                         'company_id'    => Auth::user()->company_id,
                         'schedule_date' => date('Y-m-d', strtotime($scheduleDetail->schedule_date)),
                         'schedule_id'   => $schedule->id
                     ])
-                    ->first();
-                if ($tkt) {
+                    ->whereNotIn('id', $oldTickets->keys()->all())->lockForUpdate()->get();
+                foreach ($occupied as $tkt) {
                     //Check if Ticket is Booked for RWP to MORO Target is to book MORO to Karachi
                     // $ticketDepIndex will have 0 as Karachi is at index 0
                     $ticketDepIndex = array_search($tkt->departure_city_id, $allFaresOfRoute);
@@ -962,11 +1039,59 @@ class BookingController extends Controller
                     *   Condition 2 )($ticketDesIndex > $scheduleDepIndex && $ticketDesIndex <= $scheduleDesIndex)
                     *   Output 1 > 1 > 1 && 1 <= 2 Result False
                     */
-                    if (($ticketDepIndex >= $scheduleDepIndex && $ticketDepIndex < $scheduleDesIndex) // Will Check Partial Seat
-                        || ($ticketDesIndex > $scheduleDepIndex && $ticketDesIndex <= $scheduleDesIndex)
-                    ) {
-                        return response()->json(["errors" => ["Error" => ["One seat of your combination is already booked"]]], 422);
+                    if ($ticketDepIndex === false || $ticketDesIndex === false || $scheduleDepIndex === false || $scheduleDesIndex === false
+                        || ($ticketDepIndex < $scheduleDesIndex && $ticketDesIndex > $scheduleDepIndex)) {
+                        throw ValidationException::withMessages(['seats' => 'One of the selected seats is no longer available. Please select another seat.']);
                     }
+                }
+            }
+            $request->validate([
+                'data.*.selected_seatFare' => ['required', 'numeric', 'min:0'],
+                'data.*.selected_seatNo' => ['required', 'string', 'max:30'],
+                'data.*.selected_seatClass' => ['required', 'integer'],
+                'data.*.refund_amount' => ['nullable', 'numeric', 'min:0'],
+                'data.*.reason' => ['nullable', 'string', 'max:1000'],
+            ]);
+            // Never trust old fare, customer, terminal or invoice supplied by a browser.
+            $safeData = [];
+            foreach ($request->data as $item) {
+                $original = $oldTickets->get($item['dataAll']['id']);
+                $item = \Illuminate\Support\Arr::only($item, ['selected_seatNo', 'selected_seatClass', 'selected_seatFare',
+                    'rescheduleDate', 'rescheduleSchedule', 'newDepartureTime', 'dataDepartureCity', 'dataDestination',
+                    'departure_time', 'reason', 'refund_amount', 'overIssueReschedule']);
+                $item['overIssueReschedule'] = $item['overIssueReschedule'] ?? 0;
+                $item['target_schedule_date'] = $scheduleDetail->schedule_date;
+                $item['target_bus_class_id'] = $scheduleDetail->bus_class_id;
+                $item['dataAll'] = $original->only(['id', 'company_id', 'terminal_id', 'invoice_id', 'transaction_id', 'seat_no',
+                    'seat_fare', 'discount', 'bus_class_id', 'departure_city_id', 'destination_city_id', 'schedule_id',
+                    'schedule_details_id', 'schedule_date', 'schedule_time', 'date', 'customer_id', 'gender', 'type']);
+                $item['dataCustomer'] = $original->customer_id;
+                $item['existingDate'] = $original->date;
+                $item['dataSchedule'] = $scheduleDetail->schedule_id;
+                $maximumRefund = max(0, round((float) $original->seat_fare - (float) $original->discount - round((float) $item['selected_seatFare']), 2));
+                if ((float) ($item['refund_amount'] ?? 0) > $maximumRefund) {
+                    throw ValidationException::withMessages(['refund' => 'Refund exceeds the available fare difference for seat ' . $original->seat_no . '.']);
+                }
+                $safeData[] = $item;
+            }
+            $request->merge(['data' => $safeData]);
+            if ($approvedRequest || \App\Services\TerminalRescheduleService::enabled()) {
+                if (Carbon::parse($scheduleDetail->departure_date . ' ' . $scheduleDetail->departure_time)->isPast()
+                    || DropSchedule::where('company_id', Auth::user()->company_id)->where('schedule_id', $scheduleDetail->schedule_id)
+                        ->where('schedule_date', $scheduleDetail->schedule_date)->where('is_drop', 1)->exists()) {
+                    throw ValidationException::withMessages(['schedule' => 'This departure has passed or was dropped. Choose an active future departure.']);
+                }
+                $seatMap = BusClass::find($scheduleDetail->bus_class_id)->seat_map ?? [];
+                if (SeatNumber::canonicalizeMany($selectedNumbers, $seatMap) === null) {
+                    throw ValidationException::withMessages(['seats' => 'A selected seat is not in this bus seat map. Refresh and select again.']);
+                }
+            }
+            if (!$approvedRequest) {
+                $pending = app(\App\Services\TerminalRescheduleService::class)->submit($request, $oldTickets);
+                if ($pending) {
+                    DB::commit();
+                    return response()->json(['pending' => true, 'reference' => $pending->reference,
+                        'message' => 'Reschedule request ' . $pending->reference . ' submitted for approval. Original tickets remain booked; destination seats are not held until approval.']);
                 }
             }
             $old_tickets = [];
@@ -1129,9 +1254,12 @@ class BookingController extends Controller
                 "requested_host" => $request->ip(),
                 "company_id" => Auth::user()->company_id
             ]);
+            DB::afterCommit(function () use ($old_tickets, $new_tickets) {
+                try { ticketRescheduledMessage($old_tickets, $new_tickets); }
+                catch (\Throwable $e) { Log::warning('Reschedule notification failed', ['ticket_ids' => $new_tickets]); }
+            });
             DB::commit();
-            ticketRescheduledMessage($old_tickets, $new_tickets);
-            return response()->json(['success' => 'Success'], 200);
+            return response()->json(['success' => 'Success', 'new_ticket_ids' => $new_tickets], 200);
         } catch (ValidationException $e) {
             return response()->json(['errors' => $e->errors()], 422);
         } catch (\Exception $e) {
@@ -1160,11 +1288,11 @@ class BookingController extends Controller
         }
         $user = Auth::user();
         $companyId = $user->company_id;
-        $terminalId = $request->terminal ?? $user->terminal_id;
-        $userTerminalId = $user->terminal_id;
+        $terminal = \App\Support\BookingTerminalContext::resolve($request->terminal);
+        $terminalId = $terminal->id;
 
         $visibleScheduleIds = ScheduleTerminalVisibility::where(["company_id" => $companyId, "terminal_id" => $terminalId, "visibility" => 1])->pluck("schedule_id");
-        $advanceBookingDays = Terminal::where("id", $userTerminalId)->value("advance_booking");
+        $advanceBookingDays = $terminal->advance_booking;
 
         // Read the synced upcoming copy when covered; keep historical/future fallback.
         // Only schedule discovery uses the copy. Seat state and booking writes stay live.
@@ -1184,7 +1312,7 @@ class BookingController extends Controller
         $routeIds = $allSchedules->pluck('schedule.route_id')->filter()->unique()->values();
 
         $terminalTimes = TerminalTimeDifference::where('company_id', $companyId)
-            ->where('terminal_id', $userTerminalId)
+            ->where('terminal_id', $terminalId)
             ->whereIn('route_id', $routeIds)
             ->get()
             ->keyBy('route_id');
@@ -1539,7 +1667,7 @@ class BookingController extends Controller
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
-        $seats = Terminal::where('id', $request->terminal_id)->value('available_seats');
+        $seats = \App\Support\BookingTerminalContext::resolve($request->terminal_id)->available_seats;
         if (!is_null($seats) && Auth::user()->check_allowed_seats == 1) {
             if (strpos($seats, '-') !== false) {
                 $rangeSeats = explode("|", str_replace(',', '|', $seats));
@@ -1574,23 +1702,28 @@ class BookingController extends Controller
             echo "Error";
             return [];
         }
-        $scheduleDetail = ScheduleDetail::with("bus_class:id,name,seat_map")->where([
+        $request->merge(['dropTerminal' => \App\Support\BookingTerminalContext::resolve($request->dropTerminal)->id]);
+        $detailQuery = ScheduleDetail::with("bus_class:id,name,seat_map")->where([
             'company_id' => Auth::user()->company_id,
             'schedule_id' => $request->id,
             'departure_date' => $request->date,
             'departure_id' => $request->departureCity,
             'destination_id' => $request->destinationCity,
-            'departure_time' =>  date("H:i:s", strtotime($request->departure_time)),
-        ])->first();
+        ]);
+        // The dropdown identifies a specific dated departure. Resolve that stable
+        // row ID first; its displayed time can lag a fare-table travel-time edit.
+        $scheduleDetail = $request->filled('schedule_detail_id')
+            ? (clone $detailQuery)->whereKey($request->schedule_detail_id)->first()
+            : $detailQuery->where('departure_time', date("H:i:s", strtotime($request->departure_time)))->first();
         if (!$scheduleDetail || !$scheduleDetail->bus_class) {
             return response()->json([
                 'errors' => ['Schedule' => ['The selected schedule or its bus class could not be found.']],
             ], 422);
         }
         // Getting Already Booked Tickets
-        $tickets = Ticket::with('departure_city', 'destination_city', 'schedule', 'customer', 'company', 'addedBy', 'updated_name')
-            ->where('company_id', Auth::user()->company_id)->where('schedule_id', $request->id)
-            ->whereDate('schedule_date', $scheduleDetail->schedule_date)->get();
+        $tickets = app(\App\Services\BookedTicketsForDeparture::class)->query($scheduleDetail)
+            ->with('departure_city', 'destination_city', 'schedule', 'customer', 'company', 'addedBy', 'updated_name')
+            ->get();
         $terminalNames = Terminal::withTrashed()
             ->whereIn('id', $tickets->pluck('terminal_id')->filter()->unique())
             ->pluck('name', 'id');
@@ -1870,6 +2003,7 @@ class BookingController extends Controller
         $schedule->departure_passenger_summary = app(PassengerSummaryService::class)->byDepartureCity($tickets);
         $scheduleDetail->bus_class->seat_map = app(\App\Services\ScheduleQuotaDiscountService::class)->preview($scheduleDetail, $tickets, $quotaPreview['seat_map'], Auth::user(), $request->dropTerminal);
         $schedule->setRelation('bus_class', $scheduleDetail->bus_class);
+        $schedule->selected_departure_time = $scheduleDetail->departure_time;
         $assignedBus = $this->assignedBus($scheduleDetail->schedule_id, $scheduleDetail->schedule_date);
         $schedule->bus_no = $assignedBus ? $assignedBus->bus_number : "N/A";
         unset($schedule->route);
@@ -2411,6 +2545,10 @@ class BookingController extends Controller
                 ], 422);
             }
 
+            if ($ticket->qr_payment_id) {
+                DB::rollBack();
+                return response()->json(['errors' => ['qr' => ['This ticket is linked to a QR payment. Use Check payment; Accounts must review any bank refund or cancellation.']]], 422);
+            }
             $pendingResponse = $this->createTerminalCancellationRequest(collect([$ticket])->filter(), $request);
             if ($pendingResponse) {
                 DB::commit();
@@ -2454,6 +2592,10 @@ class BookingController extends Controller
         try {
             DB::beginTransaction();
             $tickets = Ticket::whereIn("id", $request->cancelAllSeat)->where(['company_id' => Auth::user()->company_id])->get();
+            if ($tickets->contains(function ($ticket) { return !empty($ticket->qr_payment_id); })) {
+                DB::rollBack();
+                return response()->json(['errors' => ['qr' => ['Selected tickets include a QR payment. Accounts must review any bank refund or cancellation.']]], 422);
+            }
             $pendingResponse = $this->createTerminalCancellationRequest($tickets, $request);
             if ($pendingResponse) {
                 DB::commit();
@@ -2699,6 +2841,9 @@ class BookingController extends Controller
             'departure_city',
             'terminal'
         )->where('company_id', Auth::user()->company_id)->withTrashed()->whereIn('id', $ids)->get();
+        if ($tickets->contains(function ($ticket) { return $ticket->qr_payment_id && $ticket->type !== 'booked'; })) {
+            throw ValidationException::withMessages(['qr' => 'QR payment is not confirmed for these tickets. Check payment status before printing.']);
+        }
         $tickets->map(function ($item) {
             $scheduleDetail = $item->scheduleDetail;
             $hasDepartureSegmentTime = $scheduleDetail
@@ -2913,10 +3058,13 @@ class BookingController extends Controller
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
+        $terminalId = \App\Support\BookingTerminalContext::resolve($request->dropTerminal)->id;
         return Schedule::with(['surcharge' => function ($q) {
             $q->where('is_active', 1);
-        }])->with(['discount' => function ($q) {
-            $q->where('is_active', 1);
+        }])->with(['discount' => function ($q) use ($terminalId) {
+            $q->where('is_active', 1)->whereHas('discount_terminals', function ($terminals) use ($terminalId) {
+                $terminals->where('terminal_id', $terminalId);
+            });
         }])->where(['id' => $request->schedule_id, 'company_id' => Auth::user()->company_id])->first(['id', 'discount_id', 'surcharge_id']);
     }
 
@@ -2926,8 +3074,9 @@ class BookingController extends Controller
         if (!checkForSubmenu("bookings")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
-        $schedule = Schedule::where('id', $request->id)->where('company_id', Auth::user()->company_id)->first();
-        return $terminalDiscount = TerminalDiscount::where(["terminal_id" => $request->dropTerminal ?? 0, "route_id" => $schedule->route_id])->where('start_date', '<=', $request->date)
+        $terminalId = \App\Support\BookingTerminalContext::resolve($request->dropTerminal)->id;
+        $schedule = Schedule::where('id', $request->id)->where('company_id', Auth::user()->company_id)->firstOrFail();
+        return $terminalDiscount = TerminalDiscount::where(["terminal_id" => $terminalId, "route_id" => $schedule->route_id])->where('start_date', '<=', $request->date)
             ->where('end_date', '>=', $request->date)->first();
     }
 
@@ -2955,6 +3104,7 @@ class BookingController extends Controller
     public
     function revertOverIssueSeat(Request $request)
     {
+        \App\Support\BookingPermissions::authorizeBooking();
         if (!checkPermissionButtons("overissue-seat")) {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }

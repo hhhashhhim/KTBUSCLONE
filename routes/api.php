@@ -59,6 +59,7 @@ require_once('api/buses.php');
 require_once('api/busClass.php');
 //Booking Route
 require_once('api/booking.php');
+require_once('api/bookingQr.php');
 //pdf Ticket Route
 require_once('api/pdf.php');
 //AllBooking Route

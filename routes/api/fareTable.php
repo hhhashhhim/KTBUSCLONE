@@ -12,9 +12,6 @@ Route::group(['prefix' => 'web/v1/fare-table','middleware' => ['auth:sanctum']],
     Route::post('/check', [FareTableController::class, 'check']);
     Route::post('/fare/update', [FareTableController::class, 'fareUpdate']);
     Route::post('/fare/update/multiple', [FareTableController::class, 'fareUpdateMultiple']);
-    Route::post('/schedules/times/update', [FareTableController::class, 'updateScheduleTimes']);
-    
-    // Route::post('/schedules/times/update/progress', [FareTableController::class, 'updateScheduleTimesProgress']);
 });
 
 Route::group(['prefix' => 'web/v1/fare-table','middleware' =>  ['custom.sanctum.token.verify']], function () {

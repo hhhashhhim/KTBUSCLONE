@@ -49,7 +49,7 @@ class CallCenterScope
         $terminal = $filterTerminal ? self::terminal($request) : (self::allows($user, 'call-center-all-terminals') ? null : (int) ($user->terminal_id ?: -1));
         if ($terminal !== null) { $query->where('tickets.terminal_id', $terminal); }
         // Preserve the ERP's assigned route boundary even with cross-terminal permission.
-        if ($user->route_ids !== 'all') {
+        if (!self::allows($user, 'call-center-all-routes') && $user->route_ids !== 'all') {
             $routes = is_array($user->route_ids) ? $user->route_ids : json_decode($user->route_ids ?? '[]', true);
             $query->whereIn('tickets.route_id', array_filter(array_map('intval', is_array($routes) ? $routes : [])));
         }
@@ -66,6 +66,14 @@ class CallCenterScope
         if ($terminal !== null) { $query->where('terminal_id', $terminal); }
         $query->where(function ($q) use ($request) {
             $q->whereNull('ticket_id')->orWhereIn('ticket_id', self::tickets($request, false)->select('tickets.id'));
+            // Assignment delegates access to this complaint, not to the linked booking or route.
+            $q->orWhere(function ($assigned) use ($request) {
+                $assigned->where('category', 'C')->where(function ($people) use ($request) {
+                    $people->where('assigned_to', $request->user()->id)->orWhereHas('assignees', function ($agents) use ($request) {
+                        $agents->where('users.id', $request->user()->id);
+                    });
+                });
+            });
         });
         return $query;
     }
@@ -77,7 +85,11 @@ class CallCenterScope
         if (!self::allows($user, 'call-center-supervise')) {
             $query->where(function ($q) use ($user, $report) {
                 $q->where('agent_id', $user->id);
-                if (!$report) { $q->orWhere('assigned_to', $user->id); }
+                if (!$report) {
+                    $q->orWhere('assigned_to', $user->id)->orWhereHas('assignees', function ($agents) use ($user) {
+                        $agents->where('users.id', $user->id);
+                    });
+                }
             });
         }
         return $query;

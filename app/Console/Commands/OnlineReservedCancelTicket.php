@@ -47,6 +47,8 @@ class OnlineReservedCancelTicket extends Command
             DB::beginTransaction();
             foreach($tickets as $ticket)
             {
+                // QR reservations are reconciled with the bank before their dedicated expiry process.
+                if (!empty($ticket->qr_payment_id)) { continue; }
                 if($ticket->terminal->reservation_cancel == null || $ticket->terminal->reservation_cancel == 0) 
                 {
                     continue;

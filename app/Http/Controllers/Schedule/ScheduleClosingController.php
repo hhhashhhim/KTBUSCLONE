@@ -604,6 +604,10 @@ class ScheduleClosingController extends Controller
             if ((int) $mergeOne->bus_id !== (int) $mergeTwo->bus_id) {
                 throw new Exception('Both closing records must belong to the same bus.');
             }
+            $qrClosingIds = [
+                'start' => TicketClosing::where('company_id', Auth::user()->company_id)->where('ticket_merge_id', $mergeIdOne)->pluck('id'),
+                'return' => TicketClosing::where('company_id', Auth::user()->company_id)->where('ticket_merge_id', $mergeIdTwo)->pluck('id'),
+            ];
 
             $merge = TicketClosingMerge::create([
                 "bus_id" => $mergeOne->bus_id,
@@ -668,6 +672,14 @@ class ScheduleClosingController extends Controller
 
             foreach ($request->closingRecords as $record) {
                 foreach ($record['rows'] as $row) {
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'payment_method')) {
+                        $qrReceived = Ticket::where('company_id', Auth::user()->company_id)->where('terminal_id', $row['terminal_id'])
+                            ->whereIn('ticket_closing_id', $qrClosingIds[$record['type']])->where('type', 'booked')->where('payment_method', 'qr')
+                            ->get()->sum(function ($ticket) { return $ticket->seat_fare - $ticket->discount; });
+                        if ((float) $row['total_received_bank'] + 0.01 < $qrReceived) {
+                            throw \Illuminate\Validation\ValidationException::withMessages(['qr' => 'Bank received must include the confirmed QR amount of PKR '.number_format($qrReceived, 2).'. Refresh the closing details.']);
+                        }
+                    }
                     TicketClosingShortage::create([
                         'ticket_closing_id' => $merge->id,
                         'terminal_id' => $row['terminal_id'],
@@ -699,6 +711,9 @@ class ScheduleClosingController extends Controller
 
             DB::commit();
             return $merge;
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            return response()->json(['errors' => $e->errors()], 422);
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Database transaction error: ' . $e->getMessage());

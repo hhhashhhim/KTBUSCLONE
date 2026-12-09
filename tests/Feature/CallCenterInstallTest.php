@@ -41,11 +41,11 @@ class CallCenterInstallTest extends TestCase
         DB::table('roles')->insert(['id' => 2, 'name' => 'Admin', 'permissions' => json_encode($existing)]);
 
         $this->assertSame(0, Artisan::call('call-center:install', ['--force' => true]));
-        foreach (['call_center_calls', 'call_center_audits', 'call_center_reviews', 'call_center_notifications'] as $table) {
+        foreach (['call_center_calls', 'call_center_audits', 'call_center_reviews', 'call_center_notifications', 'call_center_call_assignees'] as $table) {
             $this->assertTrue(Schema::hasTable($table));
         }
         $this->assertTrue(Schema::hasColumns('call_center_calls', ['customer_response', 'resolved_by', 'inquiry_topic']));
-        $this->assertSame(13, DB::table('migrations')->count());
+        $this->assertSame(count(glob(database_path('migrations/*_call_center_*.php'))), DB::table('migrations')->count());
         $admin = json_decode(DB::table('roles')->where('id', 2)->value('permissions'), true);
         $this->assertSame($existing, array_slice($admin, 0, 2));
         $this->assertTrue($admin[2]['allow']);
@@ -61,7 +61,7 @@ class CallCenterInstallTest extends TestCase
         }
         $before = DB::table('roles')->value('permissions');
         $this->assertSame(0, Artisan::call('call-center:install', ['--force' => true]));
-        $this->assertSame(13, DB::table('migrations')->count());
+        $this->assertSame(count(glob(database_path('migrations/*_call_center_*.php'))), DB::table('migrations')->count());
         $this->assertSame($before, DB::table('roles')->value('permissions'));
     }
 }

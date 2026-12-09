@@ -42,6 +42,8 @@ class CallCenterTest extends TestCase
         (new \CreateCallCenterNotificationsTable)->up();
         require_once database_path('migrations/2026_10_16_000004_add_call_center_parent_lookup_index.php');
         (new \AddCallCenterParentLookupIndex)->up();
+        require_once database_path('migrations/2026_11_24_000001_create_call_center_call_assignees_table.php');
+        (new \CreateCallCenterCallAssigneesTable)->up();
         DB::table('companies')->insert([
             ['id' => 1, 'modules' => json_encode(CallCenterPermissions::append([], true))], ['id' => 2, 'modules' => json_encode(CallCenterPermissions::append([], true))],
         ]);
@@ -180,8 +182,8 @@ class CallCenterTest extends TestCase
         $crossTerminal = $this->agent(8, 1, 11, false, true);
         $this->ticket(); $call = $this->logCall($owner, ['category' => 'C', 'ticket_id' => 100]); Sanctum::actingAs($owner);
         $choices = $this->getJson(self::BASE . '/calls/' . $call->id . '/complaint-assignees')->assertOk()->json('data');
-        $this->assertSame([1, 2, 8], array_column($choices, 'id'));
-        foreach ([3, 4, 5, 6, 7, 999] as $id) {
+        $this->assertSame([1, 2, 5, 8], array_column($choices, 'id'));
+        foreach ([3, 4, 6, 7, 999] as $id) {
             $this->postJson(self::BASE . '/calls/' . $call->id . '/assign-complaint', ['assigned_to' => $id, 'expected_assigned_to' => null])->assertUnprocessable()->assertJsonValidationErrors('assigned_to');
         }
         $this->postJson(self::BASE . '/calls/' . $call->id . '/assign-complaint', ['assigned_to' => 8, 'expected_assigned_to' => null])->assertOk()->assertJsonPath('data.can_view', true);
@@ -189,6 +191,27 @@ class CallCenterTest extends TestCase
         $this->getJson(self::BASE . '/calls/' . $call->id . '/complaint-updates')->assertOk()->assertJsonPath('data.data.0.from_assignee', null)->assertJsonPath('data.data.0.to_assignee.name', 'Agent 8');
         DB::table('users')->where('id', 8)->delete();
         $this->getJson(self::BASE . '/calls/' . $call->id . '/complaint-updates')->assertOk()->assertJsonPath('data.data.0.to_assignee.name', 'Former user #8');
+    }
+
+    public function test_responsible_person_can_receive_linked_complaint_without_booking_route_access(): void
+    {
+        $owner = $this->agent(); $recipient = $this->agent(2, 1, 10, false, false, true, '[2]');
+        $outsider = $this->agent(3, 1, 10, false, false, true, '[2]');
+        $this->ticket(); Sanctum::actingAs($owner);
+        $callId = $this->postJson(self::BASE . '/calls', [
+            'category' => 'C', 'shift' => 1, 'ticket_id' => 100,
+            'remarks' => 'Seat not reclining', 'assigned_to' => $recipient->id,
+        ])->assertCreated()->assertJsonPath('data.assigned_to', $recipient->id)->json('data.id');
+
+        Sanctum::actingAs($recipient);
+        $this->getJson(self::BASE . '/calls/' . $callId)->assertOk();
+        $this->getJson(self::BASE . '/calls?queue=open_complaints')->assertJsonPath('data.data.0.id', $callId);
+        $this->getJson(self::BASE . '/notifications')->assertJsonPath('data.unread_count', 1);
+        $this->getJson(self::BASE . '/passengers?search_by=ticket&q=100')->assertJsonCount(0, 'data.passengers');
+
+        Sanctum::actingAs($outsider);
+        $this->getJson(self::BASE . '/calls/' . $callId)->assertNotFound();
+        $this->getJson(self::BASE . '/notifications')->assertJsonPath('data.unread_count', 0);
     }
 
     public function test_complaint_assignment_notifications_are_persistent_private_and_read_idempotently(): void
@@ -240,7 +263,7 @@ class CallCenterTest extends TestCase
         $this->assertSame(0, DB::table('call_center_notifications')->whereNull('superseded_at')->count());
     }
 
-    public function test_notifications_recheck_company_terminal_route_and_role_access(): void
+    public function test_notifications_keep_assigned_complaints_visible_without_route_access_but_recheck_other_boundaries(): void
     {
         $owner = $this->agent(); $recipient = $this->agent(2); $foreign = $this->agent(3, 2, 20);
         $this->ticket(); Sanctum::actingAs($owner);
@@ -251,8 +274,7 @@ class CallCenterTest extends TestCase
         $this->postJson(self::BASE . '/notifications/' . $id . '/read')->assertNotFound();
         Sanctum::actingAs($recipient);
         $recipient->route_ids = '[2]'; $recipient->save();
-        $this->getJson(self::BASE . '/notifications')->assertJsonPath('data.unread_count', 0);
-        $this->postJson(self::BASE . '/notifications/' . $id . '/read')->assertNotFound();
+        $this->getJson(self::BASE . '/notifications')->assertJsonPath('data.unread_count', 1);
         $recipient->route_ids = 'all'; $recipient->terminal_id = 11; $recipient->save();
         $this->getJson(self::BASE . '/notifications')->assertJsonPath('data.unread_count', 0);
         $recipient->terminal_id = 10; $recipient->save();
@@ -325,6 +347,91 @@ class CallCenterTest extends TestCase
         $this->getJson(self::BASE . '/passengers?search_by=cnic&q=3520299999999')->assertOk()->assertJsonCount(0, 'data.passengers');
         $this->getJson(self::BASE . '/passengers?search_by=phone&q=123')->assertUnprocessable();
         $this->getJson(self::BASE . '/passengers?search_by=ticket&q=100abc')->assertUnprocessable();
+    }
+
+    public function test_non_admin_with_all_terminal_grant_can_find_company_bookings_on_other_routes(): void
+    {
+        $agent = $this->agent(1, 1, 10, false, true, true, '[2]');
+        $this->ticket(100, ['terminal_id' => 11, 'route_id' => 1]);
+        Sanctum::actingAs($agent);
+
+        $this->getJson(self::BASE . '/passengers?search_by=ticket&q=100')->assertOk()->assertJsonCount(0, 'data.passengers');
+        $permissions = CallCenterPermissions::append($agent->role->permissions);
+        foreach ($permissions as &$module) {
+            if ($module['name'] !== 'call-center') { continue; }
+            foreach ($module['buttons'] as &$button) {
+                if ($button['name'] === 'call-center-all-routes') { $button['allow'] = true; }
+            }
+            unset($button);
+        }
+        unset($module);
+        DB::table('roles')->where('id', $agent->role_id)->update(['permissions' => json_encode($permissions)]);
+        $agent->unsetRelation('role');
+
+        $this->getJson(self::BASE . '/passengers?search_by=ticket&q=100')->assertOk()
+            ->assertJsonPath('data.passengers.0.tickets.0.id', 100);
+        $this->postJson(self::BASE . '/calls', ['category' => 'BK', 'shift' => 1, 'ticket_id' => 100])
+            ->assertCreated()->assertJsonPath('data.ticket_id', 100);
+        $this->getJson(self::BASE . '/calls?queue=today')->assertOk()
+            ->assertJsonPath('data.data.0.agent.name', 'Agent 1')
+            ->assertJsonPath('data.data.0.passenger.name', 'Passenger 100')
+            ->assertJsonPath('data.data.0.called_at', '2026-10-13 09:00:00');
+    }
+
+    public function test_all_routes_migration_grants_only_previously_fully_privileged_roles(): void
+    {
+        $full = $this->agent(1);
+        $limited = $this->agent(2);
+        $permissions = $full->role->permissions;
+        foreach ($permissions as &$module) {
+            if ($module['name'] !== 'call-center') { continue; }
+            foreach ($module['buttons'] as &$button) {
+                if ($button['name'] !== 'call-center-all-routes') { $button['allow'] = true; }
+            }
+            unset($button);
+            $module['buttons'] = array_values(array_filter($module['buttons'], function ($button) {
+                return $button['name'] !== 'call-center-all-routes';
+            }));
+        }
+        unset($module);
+        DB::table('roles')->where('id', $full->role_id)->update(['permissions' => json_encode($permissions)]);
+
+        require_once database_path('migrations/2026_11_24_000002_add_call_center_all_routes_permission.php');
+        (new \AddCallCenterAllRoutesPermission)->up();
+
+        $full->unsetRelation('role');
+        $limited->unsetRelation('role');
+        $this->assertTrue(\App\Support\CallCenterScope::allows($full, 'call-center-all-routes'));
+        $this->assertFalse(\App\Support\CallCenterScope::allows($limited, 'call-center-all-routes'));
+    }
+
+    public function test_multiple_responsible_people_each_see_complaint_and_receive_notification(): void
+    {
+        $owner = $this->agent(); $first = $this->agent(2); $second = $this->agent(3);
+        Sanctum::actingAs($owner);
+        $callId = $this->postJson(self::BASE . '/calls', [
+            'category' => 'C', 'shift' => 1, 'remarks' => 'Missing luggage', 'caller_name' => 'Passenger A',
+            'assigned_to_ids' => [$first->id, $second->id],
+        ])->assertCreated()->assertJsonCount(2, 'data.assignees')->json('data.id');
+        $this->assertSame(2, DB::table('call_center_call_assignees')->where('call_id', $callId)->count());
+
+        foreach ([$first, $second] as $recipient) {
+            Sanctum::actingAs($recipient);
+            $this->getJson(self::BASE . '/calls/' . $callId)->assertOk()->assertJsonPath('data.id', $callId);
+            $this->getJson(self::BASE . '/notifications')->assertOk()->assertJsonPath('data.unread_count', 1);
+        }
+
+        Sanctum::actingAs($owner);
+        $this->postJson(self::BASE . '/calls/' . $callId . '/assign-complaint', [
+            'assigned_to_ids' => [$first->id, $owner->id], 'expected_assigned_to' => $first->id,
+            'expected_assigned_to_ids' => [$first->id, $second->id],
+        ])->assertOk()->assertJsonCount(2, 'data.assignees');
+
+        Sanctum::actingAs($second);
+        $this->getJson(self::BASE . '/calls/' . $callId)->assertNotFound();
+        $this->getJson(self::BASE . '/notifications')->assertJsonPath('data.unread_count', 0);
+        Sanctum::actingAs($first);
+        $this->getJson(self::BASE . '/calls/' . $callId)->assertOk();
     }
 
     public function test_ticket_lookup_includes_the_matching_old_ticket(): void
@@ -1226,7 +1333,7 @@ class CallCenterTest extends TestCase
         (new \AddCallCenterRolePrivileges)->up();
         $role = json_decode(DB::table('roles')->where('id', 1)->value('permissions'), true);
         $flags = array_column($role[0]['buttons'], 'allow', 'name');
-        $this->assertCount(19, $flags); $this->assertTrue($flags['call-center-close-complaints']);
+        $this->assertCount(count(CallCenterPermissions::definitions()), $flags); $this->assertTrue($flags['call-center-close-complaints']);
         $this->assertFalse($flags['call-center-review-reports']); $this->assertFalse($flags['call-center-supervise']);
         $new = json_decode(DB::table('roles')->where('id', 2)->value('permissions'), true);
         $this->assertFalse($new[0]['allow']);
@@ -1257,7 +1364,7 @@ class CallCenterTest extends TestCase
         DB::table('roles')->where('id', 1)->update(['permissions' => json_encode($permissions)]); $user->unsetRelation('role');
         DB::table('roles')->insert(['id' => 2, 'company_id' => 1, 'name' => 'Complaint reader', 'permissions' => '[]']);
         DB::table('roles')->insert(['id' => 3, 'company_id' => 2, 'name' => 'Other company', 'permissions' => '[]']);
-        $result = $this->postJson('/api/web/v1/role/get', ['id' => 2])->assertOk()->assertJsonCount(19, 'call_center_privileges');
+        $result = $this->postJson('/api/web/v1/role/get', ['id' => 2])->assertOk()->assertJsonCount(count(CallCenterPermissions::definitions()), 'call_center_privileges');
         $new = $result->json('permissions');
         $this->assertFalse($new[0]['allow']);
         $this->assertSame([], array_filter(array_column($new[0]['buttons'], 'allow')));

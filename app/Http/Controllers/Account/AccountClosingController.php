@@ -178,16 +178,17 @@ class AccountClosingController extends BaseController
             // ticket price from terminal sale head to driver
             if($item[0]->online_terminal != 1)
             {
+                $startQrAmount = $this->postQrSettlement($item, $startLedgers->terminalSaleHead, $document_id + 2, $ticket_merge_id);
                 $this->updateSaleTransaction(
                     $startLedgers->terminalSaleHead, // head
                     $startLedgers->busCashHead->id,//other head id
-                    $item->sum('seat_fare') - $item->sum('discount') - round($startCommission) - round($startFixCommission), //credit
+                    $item->sum('seat_fare') - $item->sum('discount') - round($startCommission) - round($startFixCommission) - $startQrAmount, //credit
                     0, //debit
                     ($document_id + 2), //document id
                     "Schedule Departure Ticket Amount From ".$item[0]->terminal->name." To Driver Against Merge-$ticket_merge_id",
                     $ticket_merge_id //posting id
                 );
-                $startDriverAmount += $item->sum('seat_fare') - $item->sum('discount') - round($startCommission) - round($startFixCommission);
+                $startDriverAmount += $item->sum('seat_fare') - $item->sum('discount') - round($startCommission) - round($startFixCommission) - $startQrAmount;
             }
             if($startElt > 0)
             {
@@ -452,16 +453,17 @@ class AccountClosingController extends BaseController
             // ticket price from terminal sale head to driver
             if($item[0]->online_terminal != 1)
             {
+                $returnQrAmount = $this->postQrSettlement($item, $endLedgers->terminalSaleHead, $document_id + 5, $ticket_merge_id);
                 $this->updateSaleTransaction(
                     $endLedgers->terminalSaleHead, // head
                     $endLedgers->busCashHead->id,//other head id
-                    $item->sum('seat_fare') - $item->sum('discount') - round($returnCommission) - round($returnFixCommission), //credit
+                    $item->sum('seat_fare') - $item->sum('discount') - round($returnCommission) - round($returnFixCommission) - $returnQrAmount, //credit
                     0, //debit
                     ($document_id + 5), //document id
                     "Schedule Return Ticket Amount From ".$item[0]->terminal->name." To Driver Against Merge-$ticket_merge_id",
                     $ticket_merge_id //posting id
                 );
-                $returnDriverAmount += $item->sum('seat_fare') - $item->sum('discount') - round($returnCommission) - round($returnFixCommission);
+                $returnDriverAmount += $item->sum('seat_fare') - $item->sum('discount') - round($returnCommission) - round($returnFixCommission) - $returnQrAmount;
             }
 
             if($returnElt > 0)
@@ -991,7 +993,23 @@ class AccountClosingController extends BaseController
 
         return $expenseHead;
     }
-    function updateSaleTransaction($head,$other_id,$credit,$debit,$document_id,$narration,$posting_id) 
+    private function postQrSettlement($tickets, $terminalHead, $documentId, $mergeId): float
+    {
+        $total = 0;
+        foreach ($tickets->where('payment_method', 'qr')->groupBy('qr_payment_id') as $paymentId => $group) {
+            $payment = \App\Models\BookingQrPayment::where('company_id', Auth::user()->company_id)->whereKey($paymentId)->where('status', 'paid')->firstOrFail();
+            $bankHead = AccountHead::where('company_id', $payment->company_id)->whereKey($payment->account_head_id)->firstOrFail();
+            $amount = round($group->sum('seat_fare') - $group->sum('discount'), 2);
+            // Same closing lifecycle/document as the existing cash postings: rebuilding a closing
+            // reverses/rebuilds these entries too. QR money never enters the driver's cash ledger.
+            $this->updateSaleTransaction($terminalHead, $bankHead->id, $amount, 0, $documentId, 'QR '.$payment->order_id.' to bank clearing', $mergeId);
+            $this->updateSaleTransaction($bankHead, $terminalHead->id, 0, $amount, $documentId, 'QR '.$payment->order_id.' bank receipt', $mergeId);
+            $total += $amount;
+        }
+        return $total;
+    }
+
+    function updateSaleTransaction($head,$other_id,$credit,$debit,$document_id,$narration,$posting_id)
     {
         AccountTransaction::create([
             'terminal_id' => 1,

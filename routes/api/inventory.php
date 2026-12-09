@@ -13,6 +13,12 @@ use App\Http\Controllers\Inventory\StockOutwardController;
 use App\Http\Controllers\Inventory\SupplierController;
 use Illuminate\Support\Facades\Route;
 
+Route::middleware(['auth:sanctum'])->prefix('web/v1/inventory/stock')->group(function () {
+    Route::get('options', [\App\Http\Controllers\Inventory\DirectStockController::class, 'options']);
+    Route::post('{direction}/list', [\App\Http\Controllers\Inventory\DirectStockController::class, 'index'])->where('direction', 'inward|outward');
+    Route::post('{direction}/create', [\App\Http\Controllers\Inventory\DirectStockController::class, 'store'])->where('direction', 'inward|outward');
+});
+
 // Reports
 Route::middleware(['auth:sanctum'])->prefix('web/v1/reports')->group(function () {
     Route::post('/received', [ReportsController::class, 'received']);     

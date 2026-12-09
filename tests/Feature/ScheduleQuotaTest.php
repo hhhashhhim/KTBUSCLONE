@@ -53,7 +53,9 @@ class ScheduleQuotaTest extends TestCase
         $this->table('cities', ['company_id'], ['name']);
         $this->table('schedule_details', ['company_id', 'schedule_id', 'departure_id', 'destination_id'], ['schedule_date', 'departure_date', 'departure_time']);
         $this->table('tickets', ['company_id', 'schedule_id', 'terminal_id', 'departure_city_id', 'destination_city_id', 'schedule_details_id'], ['schedule_date', 'type', 'seat_no', 'booked_time']);
-        $this->table('roles', [], ['permissions']);
+        $this->table('roles', ['company_id'], ['name', 'permissions']);
+        $this->table('terminals', ['company_id', 'hide']);
+        DB::table('terminals')->insert(['id' => 1, 'company_id' => 1, 'hide' => 0]);
         $this->table('activity_logs', ['company_id', 'activity_by'], ['message', 'requested_host']);
         DB::table('schedules')->insert(['id' => 1, 'company_id' => 1, 'route_id' => 1, 'time' => '23:00:00', 'intermediate_quota' => 2]);
         DB::table('routes')->insert(['id' => 1]);
@@ -69,7 +71,7 @@ class ScheduleQuotaTest extends TestCase
         $this->detail(1, 10, 30, '2026-10-20', '23:00:00');
         $this->detail(2, 10, 20, '2026-10-20', '23:00:00');
         $this->detail(3, 20, 30, '2026-10-21', '01:00:00');
-        DB::table('roles')->insert(['id' => 1, 'permissions' => json_encode([['allow' => true, 'childs' => [
+        DB::table('roles')->insert(['id' => 1, 'company_id' => 1, 'name' => 'Clerk', 'permissions' => json_encode([['allow' => true, 'childs' => [
             ['name' => 'bookings', 'allow' => true, 'buttons' => [['name' => 'reschedule-seats', 'allow' => true], ['name' => 'overissue-seat', 'allow' => true]]],
             ['name' => 'schedules', 'allow' => true, 'buttons' => [['name' => 'edit-schedule', 'allow' => true]]],
         ]]])]);

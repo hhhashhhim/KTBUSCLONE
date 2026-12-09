@@ -60,6 +60,7 @@
                 <td style="width: 50%;"><strong>From:</strong> {{ $reportFilters['from'] ?? 'Not specified' }}</td>
                 <td style="width: 50%;"><strong>To:</strong> {{ $reportFilters['to'] ?? 'Not specified' }}</td>
             </tr>
+            <tr><td colspan="2"><strong>Payment method:</strong> {{ request('payment_method') === 'qr' ? 'QR — Bank Alfalah' : (request('payment_method') === 'cash' ? 'Cash' : 'All') }}</td></tr>
             @if (!empty($reportFilters['status']))
                 <tr><td colspan="2"><strong>Included entries:</strong> {{ $reportFilters['status'] }}</td></tr>
             @endif

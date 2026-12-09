@@ -115,11 +115,12 @@ class DesignationController extends Controller
 
     public function selective(Request $request)
     {
-        if(!checkForSubmenu("designations"))
+        if(!checkForSubmenu("designations") && !checkForSubmenu("employees"))
         {
             return response()->json(["Error" => ['You are not authorized to access this url']], 403);
         }
-        return Designation::where('department_id', $request->id)->get(['id', 'name', 'terminal_id', 'department_id']);
+        return Designation::where('company_id', Auth::user()->company_id)
+            ->where('department_id', $request->id)->get(['id', 'name', 'terminal_id', 'department_id']);
     }
 
     public function getTerminal(Request $request)

@@ -154,10 +154,12 @@
                 <p class="my-5 font-weight-bold float-left">Fare :</p>
                 <p class="my-5 float-right">{{ $data['tickets'][$key]['pdf_base_fare'] }}</p>
             </div>
-            <div class="clear-both">
-                <p class="my-5 font-weight-bold float-left">{{ $data['surcharge_label'] ?? 'Surcharge' }} :</p>
-                <p class="my-5 float-right">{{ $data['tickets'][$key]['pdf_surcharge'] }}</p>
-            </div>
+            @if((float) ($data['tickets'][$key]['pdf_surcharge'] ?? 0) != 0)
+                <div class="clear-both">
+                    <p class="my-5 font-weight-bold float-left">{{ $data['surcharge_label'] ?? 'Surcharge' }} :</p>
+                    <p class="my-5 float-right">{{ $data['tickets'][$key]['pdf_surcharge'] }}</p>
+                </div>
+            @endif
             <div class="clear-both">
                 <p class="my-5 font-weight-bold float-left">Discount :</p>
                 <p class="my-5 float-right">{{ $data['tickets'][$key]['pdf_discount'] }}</p>
@@ -166,6 +168,10 @@
                 <p class="my-5 font-weight-bold float-left">Total Fare :</p>
                 <p class="my-5 float-right">{{ $data['tickets'][$key]['pdf_total_fare'] }}</p>
             </div>
+            @if(($data['tickets'][$key]['payment_method'] ?? null) === 'qr')
+            <div class="clear-both"><p class="my-5 font-weight-bold float-left">Payment :</p><p class="my-5 float-right">QR — Bank Alfalah</p></div>
+            <div class="clear-both"><p class="my-5 font-weight-bold float-left">QR reference :</p><p class="my-5 float-right" style="font-size:12px">{{ $data['tickets'][$key]['transaction_id'] }}</p></div>
+            @endif
         </div>
         <br>
         <br>

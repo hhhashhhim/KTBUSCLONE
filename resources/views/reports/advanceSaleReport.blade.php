@@ -51,6 +51,7 @@
     <table border="0">
         <tr>
             <td>Terminal : {{$filterData->terminal}}</td>
+            <td>Payment : {{ request('payment_method') === 'qr' ? 'QR — Bank Alfalah' : (request('payment_method') === 'cash' ? 'Cash' : 'All') }}</td>
             <td>User : {{$filterData->user}}</td>
             {{-- <td>Route : {{count($filterData->route) > 0 ? implode(",",$filterData->route) : "All"}}</td> --}}
             <td>{{$filterData->from}} -- {{$filterData->to}}</td>

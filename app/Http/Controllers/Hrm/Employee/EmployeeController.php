@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Hrm\Employee;
 
 use App\Http\Controllers\Controller;
 use App\Models\City;
+use App\Models\admin\Role;
+use App\Models\Hrm\Department\Department;
 use App\Models\Hrm\Employee\Employee;
+use App\Models\Terminal;
 use App\Models\User;
 use App\Models\UserPassword;
 use Illuminate\Http\Request;
@@ -39,6 +42,25 @@ class EmployeeController extends Controller
             $single->name = ucfirst($single->name);
         }
         return $cities;
+    }
+
+    public function formOptions()
+    {
+        if (!checkForSubmenu('employees')) {
+            return response()->json(['Error' => ['You are not authorized to access this url']], 403);
+        }
+
+        $companyId = Auth::user()->company_id;
+
+        return response()->json([
+            'terminals' => Terminal::with('city:id,name')
+                ->where('company_id', $companyId)->get(['id', 'name', 'city_id']),
+            'departments' => Department::where('company_id', $companyId)
+                ->get(['id', 'name', 'terminal_id']),
+            'roles' => checkPermissionButtons('add-employee')
+                ? Role::where('company_id', $companyId)->get(['id', 'name'])
+                : [],
+        ]);
     }
 
     public function store(Request $request)
@@ -155,17 +177,18 @@ class EmployeeController extends Controller
                 ];
                 $this->validate($request, $rules, $customMessages);
 
-                User::where("id", $request->userId)->update([
-                    "name" => $request->EmployeeName,
-                    "contact" => plainContactAndCnic($request->EmployeeContact),
-                    "terminal_id" => $request->EmployeeTerminal,
-                    "role_id" => 0,
-                ]);
+                User::where('id', $request->userId)
+                    ->where('company_id', Auth::user()->company_id)->update([
+                        "name" => $request->EmployeeName,
+                        "contact" => plainContactAndCnic($request->EmployeeContact),
+                        "terminal_id" => $request->EmployeeTerminal,
+                    ]);
 
                 if ($request->password) {
-                    User::where("id", $request->userId)->update([
-                        "password" => Hash::make($request->password),
-                    ]);
+                    User::where('id', $request->userId)
+                        ->where('company_id', Auth::user()->company_id)->update([
+                            "password" => Hash::make($request->password),
+                        ]);
 
                     UserPassword::where("user_id", $request->id)->update([
                         'user_password' => $request->password,

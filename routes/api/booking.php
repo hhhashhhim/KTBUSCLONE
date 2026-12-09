@@ -29,7 +29,10 @@ Route::group(['prefix' => 'web/v1/booking','middleware' => ['auth:sanctum']], fu
     Route::post('/getDiscountCard', [BookingController::class, 'getDiscountCard']);
     Route::post('/usagePoints', [BookingController::class, 'usagePoints']);
     // Route::post('/details', [BookingController::class, 'detailTicket']);
-    Route::post('/reschedule', [BookingController::class, 'singleReschedule']);
+    Route::post('/reschedule', [BookingController::class, 'reschedule']);
+    Route::post('/reschedule-requests', [\App\Http\Controllers\Booking\TerminalRescheduleController::class, 'index']);
+    Route::post('/reschedule-requests/approve', [\App\Http\Controllers\Booking\TerminalRescheduleController::class, 'approve']);
+    Route::post('/reschedule-requests/reject', [\App\Http\Controllers\Booking\TerminalRescheduleController::class, 'reject']);
     Route::post('/seat-classes', [BookingController::class, 'seatClasses']);
     Route::post('/fetchSchedule', [BookingController::class, 'fetchSpecificSchedule']);
     Route::post('/getDestination', [BookingController::class, 'fetchSpecificDestination']);

@@ -21,6 +21,8 @@ class Ticket extends Model
     use HasFactory, softDeletes;
 
     protected $fillable = [
+        'payment_method',
+        'qr_payment_id',
         'id', // Primary key of the ticket.
         'company_id', // Company that owns the ticket.
         'terminal_id', // Terminal where the ticket was issued.
@@ -60,6 +62,10 @@ class Ticket extends Model
         'surcharge', // Surcharge applied when the ticket was booked.
         'points_usage', // Loyalty points used for the booking.
         'discount_type', // Category or method of discount applied.
+        'discount_card_assign_id', // Card assignment used at booking time.
+        'discount_card_type_id', // Immutable card-category reference for historical reports.
+        'discount_card_category_name', // Category name at booking time, even if renamed later.
+        'discount_card_amount', // Card-only share of the ticket discount.
         'booked_time', // Time at which the booking was completed.
         'time', // General ticket transaction time.
         'deleted_at', // Soft-deletion timestamp.
