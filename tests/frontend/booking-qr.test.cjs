@@ -6,6 +6,13 @@ const file = 'resources/js/pages/booking/BookingQrPayment.vue';
 const {descriptor, errors} = parse(fs.readFileSync(file, 'utf8'));
 assert.deepEqual(errors, []);
 assert.deepEqual(compileTemplate({source: descriptor.template.content, filename:file, id:'qr-test'}).errors, []);
+assert.ok(!descriptor.template.content.includes('<select'), 'QR status panel no longer renders a payment dropdown');
+assert.ok(descriptor.template.content.includes('v-if="error || payments.length"'), 'Empty QR status panel stays hidden');
+const bookingFile = 'resources/js/pages/booking/BookingPage.vue';
+const booking = parse(fs.readFileSync(bookingFile, 'utf8')).descriptor;
+assert.deepEqual(compileTemplate({source: booking.template.content, filename:bookingFile, id:'booking-qr-test'}).errors, []);
+assert.match(booking.template.content, /id="bookingPayWithQr" v-model="paymentMethod"\s+true-value="qr" false-value="cash"/);
+assert.ok(booking.template.content.indexOf('id="bookingPayWithQr"') > booking.template.content.indexOf('for="bookingTypeCheckBox1">Banks'));
 const opened = [], events = [];
 const context = {console, setInterval, clearInterval, clearTimeout, Date, iziToast:{success(){}}, window:{
     isSecureContext:true, crypto:{randomUUID:()=> 'fixed-request-key'},
@@ -40,5 +47,12 @@ function view() {
     await review.check({id:2,status:'pending'}); assert.equal(events.length,1,'Review never prints a paid ticket');
     context.window.open=()=>null;
     assert.equal(review.openWindow(),null); assert.ok(review.error.includes('blocked'));
+    const options=view();
+    options.callApi=async()=>({status:200,data:{enabled:true,pending:[]}});
+    await options.load();
+    assert.equal(events.at(-1)[0], 'availability'); assert.equal(events.at(-1)[1], true);
+    options.callApi=async()=>({status:200,data:{enabled:false,pending:[]}});
+    await options.load();
+    assert.equal(events.at(-1)[0], 'update:modelValue'); assert.equal(events.at(-1)[1], 'cash');
     console.log('QR frontend: popup timing, status, idempotency, review, duplicate and blocked-popup tests passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

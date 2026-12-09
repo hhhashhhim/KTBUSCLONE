@@ -1,12 +1,5 @@
 <template>
-    <div v-if="enabled || payments.length" class="qr-payments my-3">
-        <div v-if="enabled && canBook" class="d-flex align-items-center flex-wrap mb-2">
-            <label for="booking-payment-method" class="mr-3 mb-0">Payment method</label>
-            <select id="booking-payment-method" class="form-control qr-method" :value="modelValue" @change="$emit('update:modelValue', $event.target.value)">
-                <option value="cash">Cash</option><option value="qr">Pay with QR — Bank Alfalah</option>
-            </select>
-            <small class="text-muted ml-2">Tickets are confirmed only after bank verification.</small>
-        </div>
+    <div v-if="error || payments.length" class="qr-payments my-3">
         <p v-if="error" class="alert alert-warning mb-2" role="alert">{{ error }}</p>
         <div v-for="payment in payments" :key="payment.id" class="qr-order" :class="'qr-' + payment.status">
             <div>
@@ -27,7 +20,7 @@
 <script>
 export default {
     props: { modelValue: { type: String, default: 'cash' }, canBook: Boolean },
-    emits: ['update:modelValue', 'confirmed'],
+    emits: ['update:modelValue', 'confirmed', 'availability'],
     data() { return { enabled: false, payments: [], error: '', checking: false, requestKey: null, pollTimer: null, recoveryTimer: null, stopped: false }; },
     async mounted() {
         await this.load();
@@ -40,6 +33,8 @@ export default {
                 const response = await this.callApi('post', 'booking/qr/options');
                 if (response.status === 200) {
                     this.enabled = response.data.enabled;
+                    this.$emit('availability', !!this.enabled);
+                    if (!this.enabled) this.$emit('update:modelValue', 'cash');
                     (response.data.pending || []).forEach(payment => this.merge(payment));
                 }
             } catch (_) { /* Cash booking remains available if QR options are unavailable. */ }

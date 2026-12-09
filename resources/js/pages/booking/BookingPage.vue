@@ -277,7 +277,7 @@
                                             <div
                                                 :class="!checkForSubmenuButtons('terminal-id') ? 'col-md-12 mt-3 mb-3' : 'col-md-12 mt-3'">
                                                 <div class="row">
-                                                    <div :class="!checkForSubmenuButtons('terminal-id') ? 'col-md-4' : 'col-md-4'"
+                                                    <div :class="qrEnabled && canBookTickets ? 'col-6 col-md-3' : 'col-md-4'"
                                                         class="align-self-center">
                                                         <div class="custom-control custom-checkbox">
                                                             <input type="checkbox" class="custom-control-input"
@@ -287,7 +287,7 @@
                                                                 for="femaleCheckBox">Female</label>
                                                         </div>
                                                     </div>
-                                                    <div :class="!checkForSubmenuButtons('terminal-id') ? 'col-md-4' : 'col-md-4'"
+                                                    <div :class="qrEnabled && canBookTickets ? 'col-6 col-md-3' : 'col-md-4'"
                                                         v-if="!canBookTickets || checkForSubmenuButtons('advance-booking')"
                                                         class="align-self-center">
                                                         <div class="custom-control custom-checkbox">
@@ -301,12 +301,21 @@
                                                                 for="bookingTypeCheckBox">Advanced</label>
                                                         </div>
                                                     </div>
-                                                    <div class="col-md-4 align-self-center">
+                                                    <div :class="qrEnabled && canBookTickets ? 'col-6 col-md-3' : 'col-md-4'" class="align-self-center">
                                                         <div class="custom-control custom-checkbox">
                                                             <input type="checkbox" class="custom-control-input"
                                                                 id="bookingTypeCheckBox1" v-model="showDropdown">
                                                             <label class="custom-control-label"
                                                                 for="bookingTypeCheckBox1">Banks</label>
+                                                        </div>
+                                                    </div>
+                                                    <div v-if="qrEnabled && canBookTickets" class="col-6 col-md-3 align-self-center">
+                                                        <div class="custom-control custom-checkbox">
+                                                            <input type="checkbox" class="custom-control-input"
+                                                                id="bookingPayWithQr" v-model="paymentMethod"
+                                                                true-value="qr" false-value="cash" :disabled="bookingLoading">
+                                                            <label class="custom-control-label" for="bookingPayWithQr"
+                                                                title="Unchecked: Cash. QR tickets are confirmed only after bank verification.">Pay with QR</label>
                                                         </div>
                                                     </div>
 
@@ -391,7 +400,7 @@
                                                 </button>
                                             </div>
                                             <div class="text-center mb-2">
-                                                <BookingQrPayment ref="qrPayment" v-model="paymentMethod" :can-book="canBookTickets" @confirmed="qrPaymentConfirmed" />
+                                                <BookingQrPayment ref="qrPayment" v-model="paymentMethod" :can-book="canBookTickets" @availability="qrEnabled = $event" @confirmed="qrPaymentConfirmed" />
                                                 <p v-if="!canBookTickets" class="text-info mb-2" role="status">Reservation-only access. An authorized user must confirm payment and book the ticket.</p>
                                                 <a v-if="checkForSubmenuButtons('drop-schedule') && !hideDivButtonsDrop"
                                                     href="#" class="btn btn-outline-secondary mr-1 btn-sm"
@@ -2200,6 +2209,7 @@ export default {
             eltIds: "",
             bookingLoading: false,
             paymentMethod: 'cash',
+            qrEnabled: false,
             EltButton: false,
             loadingRescheduleButton: false,
             dropScheduleButton: false,
