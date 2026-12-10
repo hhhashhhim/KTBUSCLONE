@@ -150166,7 +150166,7 @@ function render(_ctx, _cache, $props, $setup, $data, $options) {
           return _ctx.form.media_type = $event;
         }),
         disabled: _ctx.saving
-      }, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(['exterior', 'interior', 'seats', 'lounge'], function (type) {
+      }, [((0,vue__WEBPACK_IMPORTED_MODULE_0__.openBlock)(), (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementBlock)(vue__WEBPACK_IMPORTED_MODULE_0__.Fragment, null, (0,vue__WEBPACK_IMPORTED_MODULE_0__.renderList)(['exterior', 'interior', 'seats', 'lounge', 'promotion', 'general'], function (type) {
         return (0,vue__WEBPACK_IMPORTED_MODULE_0__.createElementVNode)("option", {
           key: type,
           value: type
