@@ -303,6 +303,11 @@ supported values: `home_banner`, `home_carousel`, `bus_guide`, `home_promotion`.
 Old records/default clients retain `home_carousel` and `bus_guide`. Returned
 records include `placements` and `source` (`upload`/`url`).
 
+The `media_type` field accepts `exterior`, `interior`, `seats`, `lounge`,
+`promotion`, and `general` when creating, editing, or filtering content.
+For a promotion that belongs only in Travel highlights, choose **Promotion**
+as the image category and select only **Home promotions** under **Show in the app**.
+
 Uploads validate actual image content/MIME, maximum 5 MiB, and dimensions of
 32–4096 pixels on each side. SVG and other formats are rejected. Files use
 random names beneath `storage/app/public/mobile-app/{company_id}`. Failed saves

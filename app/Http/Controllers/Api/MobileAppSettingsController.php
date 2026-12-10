@@ -20,6 +20,7 @@ class MobileAppSettingsController extends Controller
 {
     private $data;
 
+    private const MEDIA_TYPES = ['exterior', 'interior', 'seats', 'lounge', 'promotion', 'general'];
     private const MEDIA_PLACEMENTS = ['home_banner', 'home_carousel', 'bus_guide', 'home_promotion'];
     private const LEGACY_PLACEMENTS = ['home_carousel', 'bus_guide'];
 
@@ -362,7 +363,7 @@ class MobileAppSettingsController extends Controller
         $this->access($request, 'content');
         $request->validate(['page' => 'nullable|integer|min:1|max:100000', 'per_page' => 'nullable|integer|min:1|max:100',
             'search' => 'nullable|string|max:150', 'is_active' => 'nullable|boolean',
-            'media_type' => ['nullable', Rule::in(['exterior', 'interior', 'seats', 'lounge'])]]);
+            'media_type' => ['nullable', Rule::in(self::MEDIA_TYPES)]]);
         $query = DB::table('mobile_fleet_media')->where('company_id', $request->user()->company_id)->whereNull('deleted_at');
         if ($request->filled('search')) { $query->where('title', 'like', '%' . addcslashes($request->search, '%_\\') . '%'); }
         if ($request->filled('media_type')) { $query->where('media_type', $request->media_type); }
@@ -385,7 +386,7 @@ class MobileAppSettingsController extends Controller
         $keepUpload = $old && !empty($old->image_path) && $request->input('image_url') === $old->image_url;
         $input = $request->validate([
             'bus_class_id' => 'nullable|integer|min:1', 'title' => 'required|string|max:150',
-            'media_type' => ['required', Rule::in(['exterior', 'interior', 'seats', 'lounge'])],
+            'media_type' => ['required', Rule::in(self::MEDIA_TYPES)],
             'image_url' => array_merge(['required_without:image', 'nullable', 'string', 'url', 'max:2048'], $keepUpload ? [] : [$this->httpsRule()]),
             'image' => ['required_without:image_url', 'nullable', 'file', 'image', 'mimetypes:image/jpeg,image/png,image/webp', 'max:5120', 'dimensions:min_width=32,min_height=32,max_width=4096,max_height=4096'],
             'placements' => ['sometimes', 'required', 'array', 'min:1', 'max:4'],

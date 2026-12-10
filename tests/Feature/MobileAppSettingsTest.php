@@ -403,6 +403,28 @@ class MobileAppSettingsTest extends TestCase
         $this->assertSame(2, DB::table('mobile_fleet_media')->count());
     }
 
+    public function test_promotion_and_general_categories_can_be_saved_and_filtered_independently_of_placement(): void
+    {
+        $this->login();
+        $content = self::BASE . '/content';
+        $body = $this->contentBody(['media_type' => 'promotion', 'placements' => ['home_promotion']]);
+        $promotion = $this->postJson($content, $body)->assertCreated()
+            ->assertJsonPath('data.media_type', 'promotion')->json('data');
+        $general = $this->postJson($content, $this->contentBody(['media_type' => 'general']))->assertCreated()
+            ->assertJsonPath('data.media_type', 'general')->json('data');
+
+        $this->getJson($content . '?media_type=promotion')->assertOk()
+            ->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.id', $promotion['id']);
+        $this->getJson($content . '?media_type=general')->assertOk()
+            ->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.id', $general['id']);
+
+        $body['media_type'] = 'general';
+        $body['revision'] = $promotion['revision'];
+        $this->putJson($content . '/' . $promotion['id'], $body)->assertOk()
+            ->assertJsonPath('data.media_type', 'general')->assertJsonPath('data.placements', ['home_promotion']);
+        $this->getJson($content . '?media_type=promotion')->assertOk()->assertJsonCount(0, 'data.items');
+    }
+
     public function test_fleet_content_rejects_foreign_bus_classes_unsafe_urls_stale_revisions_and_foreign_rows(): void
     {
         $this->login();
