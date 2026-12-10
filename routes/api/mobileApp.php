@@ -32,6 +32,8 @@ Route::prefix('web/v1/mobile-app')->middleware('auth:sanctum')->group(function (
     Route::get('activity', [MobileAppAdminController::class, 'activity']);
     Route::get('settings', [MobileAppSettingsController::class, 'settings']);
     Route::put('settings', [MobileAppSettingsController::class, 'updateSettings']);
+    Route::get('settings/releases/{platform}', [MobileAppSettingsController::class, 'release'])->where('platform', 'android|ios');
+    Route::put('settings/releases/{platform}', [MobileAppSettingsController::class, 'updateRelease'])->where('platform', 'android|ios');
     Route::get('content', [MobileAppSettingsController::class, 'content']);
     Route::post('content', [MobileAppSettingsController::class, 'storeContent']);
     Route::put('content/{id}', [MobileAppSettingsController::class, 'updateContent'])->whereNumber('id');

@@ -43,6 +43,13 @@ class MobileAppSettingsTest extends TestCase
             $table->string('media_type', 30); $table->string('image_url', 2048); $table->unsignedInteger('sort_order')->default(0);
             $table->boolean('is_active')->default(true); $table->timestamps(); $table->softDeletes();
         });
+        // This table belongs to the mobile-backend migration on the shared database.
+        Schema::create('mobile_app_release_policies', function (Blueprint $table) {
+            $table->id(); $table->unsignedBigInteger('company_id'); $table->string('platform', 7);
+            $table->string('latest_version', 30); $table->string('minimum_supported_version', 30);
+            $table->boolean('force_update'); $table->string('store_url')->nullable(); $table->timestamps();
+            $table->unique(['company_id', 'platform']);
+        });
         require_once database_path('migrations/2026_10_20_000001_create_mobile_app_admin_tables.php');
         (new \CreateMobileAppAdminTables())->up();
         require_once database_path('migrations/2026_10_20_000004_add_mobile_user_controls.php');
@@ -230,6 +237,139 @@ class MobileAppSettingsTest extends TestCase
         $this->putJson(self::BASE . '/settings', $this->settingsBody(['minimum_supported_version' => '1.1.0', 'force_update' => true,
             'android_store_url' => 'https://play.google.com/store/apps/details?id=example.app',
             'ios_store_url' => 'https://apps.apple.com/app/id123456789']))->assertOk();
+    }
+
+    public function test_each_platform_saves_its_own_policy_revision_and_audit(): void
+    {
+        $this->login(); $this->configRow(); $this->configRow(2);
+        $androidUrl = self::BASE . '/settings/releases/android';
+        $iosUrl = self::BASE . '/settings/releases/ios';
+        $android = $this->getJson($androidUrl)->assertOk()->assertJsonPath('data.inherited', true)->json('data');
+        $ios = $this->getJson($iosUrl)->assertOk()->json('data');
+        $body = ['revision' => $android['revision'], 'reason' => 'Android store rollout completed', 'policy' => [
+            'latest_version' => '2.1.0', 'minimum_supported_version' => '1.2.0',
+            'force_update' => true, 'store_url' => 'https://play.google.com/store/apps/details?id=kt',
+        ]];
+        $saved = $this->putJson($androidUrl, $body)->assertOk()->assertJsonPath('data.platform', 'android')
+            ->assertJsonPath('data.inherited', false)->assertJsonPath('data.policy.force_update', true)->json('data');
+        $this->assertNotSame($android['revision'], $saved['revision']);
+        $this->assertSame($ios, $this->getJson($iosUrl)->assertOk()->json('data'));
+        $this->assertSame(0, DB::table('mobile_app_release_policies')->where('company_id', 2)->count());
+        $this->assertSame('2.0.0', DB::table('mobile_app_configs')->where('company_id', 1)->value('latest_version'));
+        $audit = DB::table('mobile_app_admin_audits')->where('action', 'update_release_policy')->first();
+        $changes = json_decode($audit->changes, true);
+        $this->assertSame('android', $changes['platform']);
+        $this->assertSame($android['policy'], $changes['from']);
+        $this->assertSame($body['policy'], $changes['to']);
+        $this->assertSame($body['reason'], $audit->reason);
+
+        // A stale Android form conflicts. An already-open iOS form remains valid.
+        $this->putJson($androidUrl, $body)->assertStatus(409);
+        $iosBody = ['revision' => $ios['revision'], 'reason' => 'Make iOS update optional',
+            'policy' => array_merge($ios['policy'], ['latest_version' => '3.0.0'])];
+        $iosSaved = $this->putJson($iosUrl, $iosBody)->assertOk()->assertJsonPath('data.policy.store_url', null)->json('data');
+        $this->assertSame($saved, $this->getJson($androidUrl)->assertOk()->json('data'));
+        $iosBody['revision'] = $iosSaved['revision'];
+        $iosBody['policy']['force_update'] = true;
+        $iosBody['policy']['store_url'] = 'https://apps.apple.com/app/id123';
+        $this->putJson($iosUrl, $iosBody)->assertOk()->assertJsonPath('data.policy.force_update', true);
+        $this->assertSame($saved, $this->getJson($androidUrl)->assertOk()->json('data'));
+        $this->assertSame(3, DB::table('mobile_app_admin_audits')->count());
+    }
+
+    public function test_ios_can_require_an_update_before_any_android_or_shared_company_settings_exist(): void
+    {
+        $this->login();
+        $url = self::BASE . '/settings/releases/ios';
+        $before = $this->getJson($url)->assertOk()->json('data');
+        $body = ['revision' => $before['revision'], 'reason' => 'iOS release is available', 'policy' => [
+            'latest_version' => '1.0.17', 'minimum_supported_version' => '1.0.12',
+            'force_update' => true, 'store_url' => 'https://apps.apple.com/app/id123',
+        ]];
+        $saved = $this->putJson($url, $body)->assertOk()->json('data');
+        $this->getJson(self::BASE . '/settings/releases/android')->assertOk()
+            ->assertJsonPath('data.inherited', true)->assertJsonPath('data.policy.store_url', null)
+            ->assertJsonPath('data.policy.force_update', false);
+        $this->assertSame(0, DB::table('mobile_app_configs')->count());
+
+        $body['revision'] = $saved['revision'];
+        $body['policy']['force_update'] = false;
+        $body['policy']['store_url'] = null;
+        $this->putJson($url, $body)->assertUnprocessable()->assertJsonValidationErrors('policy.store_url');
+        $this->assertSame($saved, $this->getJson($url)->assertOk()->json('data'));
+    }
+
+    public function test_release_validation_and_permissions_prevent_partial_or_cross_platform_writes(): void
+    {
+        $this->login();
+        $url = self::BASE . '/settings/releases/ios';
+        $initial = $this->getJson($url)->assertOk()->json('data');
+        $body = ['revision' => $initial['revision'], 'reason' => 'Update the iOS release',
+            'policy' => array_merge($initial['policy'], ['latest_version' => '2.0.0'])];
+        foreach ([
+            [['force_update' => true], 'policy.store_url'],
+            [['minimum_supported_version' => '1.1.0'], 'policy.store_url'],
+            [['latest_version' => '1.2'], 'policy.latest_version'],
+            [['minimum_supported_version' => '3.0.0'], 'policy.minimum_supported_version'],
+            [['store_url' => 'http://example.test/app'], 'policy.store_url'],
+            [['store_url' => 'https://user:pass@example.test/app'], 'policy.store_url'],
+            [['android' => $initial['policy']], 'policy.android'],
+        ] as [$edits, $field]) {
+            $response = $this->putJson($url, array_merge($body, ['policy' => array_merge($body['policy'], $edits)]))
+                ->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->assertSame([$field], array_keys($response->json('errors')));
+        }
+        $this->putJson($url, array_merge($body, ['reason' => ' ']))->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->getJson(self::BASE . '/settings/releases/web')->assertNotFound();
+        $this->login(['mobile-app-manage-settings']);
+        $this->putJson($url, $body)->assertForbidden();
+        $this->login([], false, '[3]');
+        $this->putJson($url, $body)->assertForbidden();
+        $this->login(['mobile-app-view-settings']);
+        $this->getJson($url)->assertForbidden();
+        $this->assertSame(0, DB::table('mobile_app_release_policies')->count());
+        $this->assertSame(0, DB::table('mobile_app_admin_audits')->count());
+        $this->login();
+        Schema::drop('mobile_app_release_policies');
+        $this->putJson($url, $body)->assertStatus(503);
+        $this->getJson($url)->assertStatus(503);
+        $this->getJson(self::BASE . '/settings')->assertOk();
+    }
+
+    public function test_first_general_only_save_preserves_configured_shared_release_defaults(): void
+    {
+        $this->login();
+        config(['mobile.latest_version' => '1.0.16', 'mobile.minimum_supported_version' => '1.0.14',
+            'mobile.force_update' => true, 'mobile.android_store_url' => 'https://play.google.com/old']);
+        $url = self::BASE . '/settings/releases/android';
+        $before = $this->getJson($url)->assertOk()->json('data');
+        $general = $this->settingsBody(['support_phone' => '1234567']);
+        foreach (['latest_version', 'minimum_supported_version', 'force_update', 'android_store_url', 'ios_store_url'] as $field) {
+            unset($general['settings'][$field]);
+        }
+        $this->putJson(self::BASE . '/settings', $general)->assertOk();
+        $this->assertSame($before, $this->getJson($url)->assertOk()->json('data'));
+    }
+
+    public function test_general_settings_preserve_both_platforms_and_legacy_clients_cannot_override_split_releases(): void
+    {
+        $this->login(); $this->configRow();
+        DB::table('mobile_app_configs')->update(['force_update' => true, 'android_store_url' => 'https://play.google.com/old']);
+        $url = self::BASE . '/settings/releases/android';
+        $initial = $this->getJson($url)->json('data');
+        $saved = $this->putJson($url, ['reason' => 'Publish Android only', 'revision' => $initial['revision'],
+            'policy' => array_merge($initial['policy'], ['latest_version' => '2.1.0'])])->assertOk()->json('data');
+
+        $general = $this->settingsBody(['maintenance_mode' => true, 'maintenance_message' => 'Maintenance']);
+        foreach (['latest_version', 'minimum_supported_version', 'force_update', 'android_store_url', 'ios_store_url'] as $field) {
+            unset($general['settings'][$field]);
+        }
+        $this->putJson(self::BASE . '/settings', $general)->assertOk();
+        $this->putJson(self::BASE . '/settings', $this->settingsBody(['support_email' => 'help@example.test']))->assertOk();
+        $this->putJson(self::BASE . '/settings', $this->settingsBody(['latest_version' => '4.0.0']))->assertStatus(409);
+        $this->assertSame($saved, $this->getJson($url)->assertOk()->json('data'));
+        $this->getJson(self::BASE . '/settings/releases/ios')->assertOk()->assertJsonPath('data.inherited', true)
+            ->assertJsonPath('data.policy.latest_version', '2.0.0')->assertJsonPath('data.policy.store_url', null);
     }
 
     public function test_companywide_settings_and_content_mutations_require_global_terminal_and_route_scope(): void

@@ -34,6 +34,7 @@ existing mobile backend owns these schemas:
 - `invoices.passenger_account_id` and the existing `tickets` records
 - `mobile_payments`, including its `environment` migration
 - `mobile_app_configs`
+- `mobile_app_release_policies` for platform-specific releases (mobile-backend migration `2026_12_10_000001_create_mobile_app_release_policies_table`)
 - `mobile_fleet_media`
 - `personal_access_tokens` for passenger-session management
 
@@ -208,6 +209,7 @@ stale state or unsafe cancellation `409`, and missing schema `503`.
 | GET | `/reports` | `report=sales\|routes\|passengers\|cancellations\|payments`. |
 | GET | `/reports/export` | CSV with the same filters and a separate export privilege. |
 | GET/PUT | `/settings` | Read settings/revision; write `{settings, revision, reason}`. |
+| GET/PUT | `/settings/releases/{platform}` | Use `android` or `ios`. GET returns `{platform, policy, inherited, revision}` in `data`. PUT accepts `{policy, revision, reason}` and returns the saved state. |
 | GET/POST | `/content` | Paginated fleet media; create supported media fields plus `reason`. |
 | PUT/DELETE | `/content/{id}` | Update/archive media with `revision` and `reason`. |
 | GET | `/activity` | Paginated, scoped module audit records. |
@@ -230,11 +232,21 @@ CSV exports require both dates, at most 366 days, and no more than 10,000 result
 rows. Spreadsheet-formula prefixes in user-provided text are escaped.
 
 Settings and content edits require a reason and the revision returned by the
-latest GET. Conflicting edits return `409`. Minimum versions must not exceed
-latest versions. Enabling a forced update or increasing the minimum version
-requires valid HTTPS store links for both platforms. Only the supported
-wallet feature is editable; payment methods and unsupported/derived feature
-flags remain read-only.
+latest GET. Conflicting edits return `409`. Each platform has its own revision
+and audit entry. A release policy contains `latest_version`, `minimum_supported_version`,
+`force_update` and a nullable `store_url`. Versions have three numeric parts and
+the minimum must be at or below the latest. Forcing the latest or raising the
+minimum requires that platform's HTTPS store URL. Keep an existing link while
+its minimum remains above 1.0.0. Validation errors use `policy.<field>` keys.
+
+Deploy the mobile migration and configuration reader before the ERP API and
+the rebuilt portal. The first GET for an unsaved platform shows the shared
+ERP values with `inherited: true`. Check any mobile-host environment overrides
+before that first save. The two forms each save one platform. General settings
+saves can omit all five shared release fields. Older clients may still submit
+the full settings form, but attempts to change its shared release fields after
+a platform policy has been saved return `409`. Payment methods and derived
+feature flags remain read-only.
 
 ## Validation
 

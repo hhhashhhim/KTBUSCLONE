@@ -28,6 +28,8 @@ class MobileAppSettingsController extends Controller
         'support_phone', 'support_whatsapp', 'support_email',
     ];
 
+    private const SHARED_RELEASE_FIELDS = ['latest_version', 'minimum_supported_version', 'force_update', 'android_store_url', 'ios_store_url'];
+
     public function __construct(MobileAppAdminData $data) { $this->data = $data; }
 
     private function access(Request $request, string $section, bool $write = false): void
@@ -134,6 +136,78 @@ class MobileAppSettingsController extends Controller
         };
     }
 
+    private function releaseState(int $company, string $platform): array
+    {
+        abort_unless(Schema::hasTable('mobile_app_release_policies'), 503, 'Install the mobile backend release policies migration first.');
+        $row = DB::table('mobile_app_release_policies')->where('company_id', $company)->where('platform', $platform)->first();
+        if ($row) {
+            $policy = ['latest_version' => $row->latest_version, 'minimum_supported_version' => $row->minimum_supported_version,
+                'force_update' => (bool) $row->force_update, 'store_url' => $row->store_url];
+        } else {
+            $shared = $this->storedSettings(DB::table('mobile_app_configs')->where('company_id', $company)->first());
+            $policy = ['latest_version' => $shared['latest_version'], 'minimum_supported_version' => $shared['minimum_supported_version'],
+                'force_update' => $shared['force_update'], 'store_url' => $shared[$platform . '_store_url']];
+        }
+        return ['platform' => $platform, 'inherited' => $row === null, 'policy' => $policy];
+    }
+
+    private function releaseResponse(array $state)
+    {
+        return $this->response($state + ['revision' => $this->data->revision($state)]);
+    }
+
+    public function release(Request $request, string $platform)
+    {
+        $this->access($request, 'settings');
+        return $this->releaseResponse($this->releaseState($request->user()->company_id, $platform));
+    }
+
+    public function updateRelease(Request $request, string $platform)
+    {
+        $this->access($request, 'settings', true);
+        $this->unknownKeys($request->all(), ['policy', 'revision', 'reason']);
+        $reason = $this->reason($request);
+        $version = ['required', 'string', 'max:30', 'regex:/\A(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}\z/'];
+        $request->validate([
+            'policy' => 'required|array',
+            'policy.latest_version' => $version, 'policy.minimum_supported_version' => $version,
+            'policy.force_update' => 'required|boolean',
+            'policy.store_url' => ['bail', 'present', 'nullable', 'string', 'max:255', 'url', $this->httpsRule()],
+        ], ['policy.*.regex' => 'Use a version with three numeric parts, such as 1.0.17.']);
+        $input = $request->input('policy');
+        $this->unknownKeys($input, ['latest_version', 'minimum_supported_version', 'force_update', 'store_url'], 'policy.');
+        $input['force_update'] = (bool) $input['force_update'];
+        if (version_compare($input['minimum_supported_version'], $input['latest_version'], '>')) {
+            throw ValidationException::withMessages(['policy.minimum_supported_version' => 'The minimum supported version cannot exceed the latest version.']);
+        }
+
+        return DB::transaction(function () use ($request, $platform, $input, $reason) {
+            $this->lockCompany($request);
+            $company = $request->user()->company_id;
+            $before = $this->releaseState($company, $platform);
+            $this->revision($request, $before);
+            $minimum = $input['minimum_supported_version'];
+            $raisingMinimum = version_compare($minimum, $before['policy']['minimum_supported_version'], '>');
+            $removingLink = $before['policy']['store_url'] && version_compare($minimum, '1.0.0', '>');
+            if (!$input['store_url'] && ($input['force_update'] || $raisingMinimum || $removingLink)) {
+                $store = $platform === 'android' ? 'Google Play' : 'App Store';
+                throw ValidationException::withMessages(['policy.store_url' => "Enter the HTTPS {$store} link so passengers can install the required update."]);
+            }
+
+            $key = ['company_id' => $company, 'platform' => $platform];
+            $values = $input + ['updated_at' => now()];
+            if ($before['inherited']) {
+                DB::table('mobile_app_release_policies')->insert($key + $values + ['created_at' => now()]);
+            } else {
+                DB::table('mobile_app_release_policies')->where($key)->update($values);
+            }
+            $after = $this->releaseState($company, $platform);
+            $this->data->audit($request, 'update_release_policy', 'app_config', $platform, $reason,
+                ['platform' => $platform, 'previously_inherited' => $before['inherited'], 'from' => $before['policy'], 'to' => $after['policy']]);
+            return $this->releaseResponse($after);
+        });
+    }
+
     private function settingsInput(Request $request, $row): array
     {
         $this->unknownKeys($request->all(), ['settings', 'revision', 'reason']);
@@ -155,6 +229,13 @@ class MobileAppSettingsController extends Controller
             'settings.payment_methods' => 'sometimes|array', 'settings.payment_methods.*' => 'string|max:100',
             'settings.features' => 'required|array', 'settings.features.wallet' => 'required|boolean', 'settings.features.notifications' => 'sometimes|boolean',
         ];
+        // The new portal saves release policies separately. Older ERP clients still send the entire form.
+        $sharedRelease = array_intersect_key($input, array_flip(self::SHARED_RELEASE_FIELDS));
+        if (!$sharedRelease) {
+            foreach (self::SHARED_RELEASE_FIELDS as $field) {
+                unset($rules['settings.' . $field]);
+            }
+        }
         $request->validate($rules);
         $this->unknownKeys($input['features'], ['wallet', 'online_payments', 'notifications', 'promotions'], 'settings.features.');
         $old = $this->storedSettings($row);
@@ -167,21 +248,31 @@ class MobileAppSettingsController extends Controller
         if (array_key_exists('payment_methods', $input) && $input['payment_methods'] !== $old['payment_methods']) {
             throw ValidationException::withMessages(['settings.payment_methods' => ['Payment methods are managed by the deployed payment gateway and are read-only here.']]);
         }
-        if (version_compare($input['minimum_supported_version'], $input['latest_version'], '>')) {
+        if ($sharedRelease && version_compare($input['minimum_supported_version'], $input['latest_version'], '>')) {
             throw ValidationException::withMessages(['settings.minimum_supported_version' => ['The minimum supported version cannot exceed the latest version.']]);
         }
-        if ((bool) $input['force_update'] || version_compare($input['minimum_supported_version'], $old['minimum_supported_version'], '>')) {
-            if (empty($input['android_store_url']) || empty($input['ios_store_url'])) {
-                throw ValidationException::withMessages(['settings.android_store_url' => ['Both HTTPS store links are required when forcing updates or raising the minimum version.'],
-                    'settings.ios_store_url' => ['Both HTTPS store links are required when forcing updates or raising the minimum version.']]);
+        if ($sharedRelease) {
+            $input['force_update'] = $sharedRelease['force_update'] = (bool) $input['force_update'];
+            if (array_diff_assoc($sharedRelease, $old)) {
+                abort_if(Schema::hasTable('mobile_app_release_policies') && DB::table('mobile_app_release_policies')
+                    ->where('company_id', $request->user()->company_id)->exists(), 409,
+                    'This company manages releases per platform. Open the updated App Settings page to edit Android or iOS.');
+                if ($input['force_update'] || version_compare($input['minimum_supported_version'], $old['minimum_supported_version'], '>')) {
+                    $errors = [];
+                    foreach (['android_store_url' => 'Google Play', 'ios_store_url' => 'App Store'] as $field => $store) {
+                        if (empty($input[$field])) { $errors['settings.' . $field] = "Enter the HTTPS {$store} link for this shared update policy."; }
+                    }
+                    if ($errors) { throw ValidationException::withMessages($errors); }
+                }
             }
         }
         if ((bool) $input['maintenance_mode'] && trim((string) $input['maintenance_message']) === '') {
             throw ValidationException::withMessages(['settings.maintenance_message' => ['Provide the message passengers will see during maintenance.']]);
         }
-        $input['force_update'] = (bool) $input['force_update'];
         $input['maintenance_mode'] = (bool) $input['maintenance_mode'];
-        foreach (self::TEXT_SETTINGS as $key) { $input[$key] = is_string($input[$key]) ? trim($input[$key]) : null; }
+        foreach (self::TEXT_SETTINGS as $key) {
+            if (array_key_exists($key, $input)) { $input[$key] = is_string($input[$key]) ? trim($input[$key]) : null; }
+        }
         // NULL means the mobile server uses its own environment configuration. Keep
         // gateway JSON byte-for-byte and avoid freezing ERP defaults into that server.
         $input['payment_methods'] = $row ? $row->payment_methods : null;
@@ -203,8 +294,13 @@ class MobileAppSettingsController extends Controller
             $this->revision($request, $old);
             $input = $this->settingsInput($request, $old);
             $input['updated_at'] = now();
-            if ($old) { $query->update($input); }
-            else { DB::table('mobile_app_configs')->insert($input + ['company_id' => $request->user()->company_id, 'created_at' => now()]); }
+            if ($old) {
+                $query->update($input);
+            } else {
+                // A general-only save must carry forward the shared settings shown before the company row existed.
+                $shared = array_intersect_key($this->storedSettings(null), array_flip(self::SHARED_RELEASE_FIELDS));
+                DB::table('mobile_app_configs')->insert($input + $shared + ['company_id' => $request->user()->company_id, 'created_at' => now()]);
+            }
             $row = $query->first();
             $this->data->audit($request, 'update_settings', 'app_config', $row->id, $reason,
                 ['from' => $this->presentSettings($old)['settings'], 'to' => $this->presentSettings($row)['settings']]);
