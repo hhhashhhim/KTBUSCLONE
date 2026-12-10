@@ -28,7 +28,7 @@ function load(name) {
     parser.parse(parsed.descriptor.script.content, { sourceType: 'module' });
     const context = {
         URL, FormData, Blob, crypto: require('node:crypto'), ...api, module: { exports: {} }, request: (...args) => requestHandler(...args),
-        AppControls: {}, PassengerLimits: {}, PassengerWallet: {}, MobileFilters: {}, MobilePagination: {}, MobileDialog: {}, mobileAppSelect2: {},
+        AppControls: {}, ReleaseSettings: {}, PassengerLimits: {}, PassengerWallet: {}, MobileFilters: {}, MobilePagination: {}, MobileDialog: {}, mobileAppSelect2: {},
         Availability: {}, LoginActivity: {}, Overview: {}, Passengers: {}, Bookings: {}, Payments: {}, Reports: {}, Settings: {}, Content: {}, Activity: {}, Notifications: {},
         window: { confirm: () => true },
     };
@@ -119,11 +119,49 @@ function state(component, extra = {}) {
     const settings = state(load('Settings'));
     settings.settings = { latest_version: '1.0.0', minimum_supported_version: '1.0.0', force_update: false, maintenance_mode: false, maintenance_message: '', support_phone: null, payment_methods: ['historical_method'], features: { wallet: false, notifications: false, online_payments: null, future_feature: true } };
     const payload = settings.payload();
-    assert.equal(payload.force_update, false);
+    for (const field of ['latest_version', 'minimum_supported_version', 'force_update', 'android_store_url', 'ios_store_url']) {
+        assert.equal(field in payload, false, 'General settings cannot overwrite a release policy');
+    }
     assert.equal(payload.maintenance_message, null);
     assert.equal(payload.features.wallet, false);
     assert.equal('payment_methods' in payload, false, 'Settings saves preserve backend-owned payment methods');
     assert.equal(Object.keys(payload.features).join(','), 'wallet,notifications', 'Settings saves only editable feature keys');
+
+    const android = state(load('ReleaseSettings'), { platform: 'android', editable: true });
+    const ios = state(load('ReleaseSettings'), { platform: 'ios', editable: true });
+    const originalPolicy = { latest_version: '1.0.16', minimum_supported_version: '1.0.0', force_update: false, store_url: null };
+    const releaseWrites = [];
+    requestHandler = async (_vm, method, endpoint, body) => {
+        if (method === 'get') return { inherited: true, revision: 'r1', policy: { ...originalPolicy } };
+        releaseWrites.push({ endpoint, body });
+        return { inherited: false, revision: 'r2', policy: body.policy };
+    };
+    await android.load(); await ios.load();
+    ios.policy.latest_version = '1.1.0';
+    android.policy.latest_version = '1.0.17';
+    android.policy.force_update = true;
+    android.policy.store_url = 'https://play.google.com/store/apps/details?id=kt';
+    android.reason = 'Android release is live';
+    await android.save();
+    assert.equal(releaseWrites.length, 1);
+    assert.equal(releaseWrites[0].endpoint, 'settings/releases/android');
+    assert.equal(releaseWrites[0].body.revision, 'r1');
+    assert.equal(releaseWrites[0].body.policy.force_update, true);
+    assert.equal(ios.dirty, true, 'Saving Android preserves the unsaved iOS draft');
+    assert.equal(android.dirty, false);
+    ios.reason = 'Publish iOS';
+    ios.editable = false; await ios.save(); assert.equal(releaseWrites.length, 1);
+    ios.editable = true; ios.policy.force_update = true;
+    requestHandler = async () => { throw Object.assign(new Error('Enter the App Store link.'), {
+        status: 422, fields: { 'policy.store_url': ['Enter the App Store link.'] },
+    }); };
+    await ios.save();
+    assert.equal(ios.error, '', 'Field-specific errors are shown inline once');
+    assert.equal(ios.fields['policy.store_url'][0], 'Enter the App Store link.');
+    requestHandler = async () => { throw Object.assign(new Error('Reload the changed policy'), { status: 409 }); };
+    await ios.save(); assert.equal(ios.canSave, false); assert.equal(ios.dirty, true);
+    settings.$refs = { releases: [android, ios] };
+    ios.saving = true; assert.equal(settings.confirmLeave(), false);
 
     const users = state(load('Passengers'));
     let resolveOld;
