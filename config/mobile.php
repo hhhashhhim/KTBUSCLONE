@@ -31,6 +31,7 @@ return [
     'latest_version' => env('MOBILE_LATEST_VERSION', '1.0.0'),
     'minimum_supported_version' => env('MOBILE_MINIMUM_SUPPORTED_VERSION', '1.0.0'),
     'force_update' => (bool) env('MOBILE_FORCE_UPDATE', false),
+    'android_required_version' => env('MOBILE_ANDROID_REQUIRED_VERSION'),
     'maintenance_mode' => (bool) env('MOBILE_MAINTENANCE_MODE', false),
     'maintenance_message' => env('MOBILE_MAINTENANCE_MESSAGE'),
     'android_store_url' => env('MOBILE_ANDROID_STORE_URL'),

@@ -102,6 +102,27 @@ still return 201 with a verification-only token and `verification_delivery_sent:
 - `POST /auth/verify-reset-otp`
 - `POST /auth/reset-password`
 
+### Android and iOS release policies
+
+`GET /api/mobile/v1/app/config?platform=android` and `?platform=ios` return
+the requesting platform's `latest_version`, `minimum_supported_version` and
+`force_update`. The response keeps the same field names and both store URL
+keys. The installed version is compared numerically with the minimum, and
+also with the latest when `force_update` is true. Equal or newer versions pass.
+
+Omitting the query parameter selects Android for passenger releases distributed
+before platform reporting. Explicit empty, malformed or unsupported platforms
+receive the previous shared configuration. The mobile server chooses the
+company from its configured company ID.
+
+Until a staff member saves that company's first policy for a platform, that
+platform inherits the existing shared settings and mobile environment defaults.
+For Android this includes any existing `MOBILE_ANDROID_REQUIRED_VERSION`
+minimum with a valid HTTPS store link. The first portal save replaces the
+entire policy for that platform, including its URL and any inherited minimum.
+This makes lowering the minimum for a rollback effective on the next check.
+An empty release-policy table preserves the previous responses.
+
 `GET /app/config` also returns `server_time` (ISO-8601 with offset), `server_date`
 (`YYYY-MM-DD`) and `timezone` (`Asia/Karachi`). All three come from one server-clock
 snapshot per request. This public endpoint uses the usual success/error envelope,

@@ -58,6 +58,109 @@ class MobileApiContractTest extends TestCase
         ]);
     }
 
+    public function test_android_minimum_applies_to_legacy_and_explicit_android_without_an_ios_store_link()
+    {
+        require_once database_path('migrations/2026_07_18_000002_create_mobile_app_configs_table.php');
+        (new \CreateMobileAppConfigsTable())->up();
+        $store = 'https://play.google.com/store/apps/details?id=com.kainattravels.kt_mobile_app';
+        DB::table('mobile_app_configs')->insert([
+            'company_id' => 1, 'latest_version' => '1.0.14', 'minimum_supported_version' => '1.0.14',
+            'force_update' => true, 'android_store_url' => $store,
+        ]);
+        config(['mobile.android_required_version' => '1.0.17', 'mobile.ios_store_url' => null]);
+
+        foreach (['', '?platform=android'] as $query) {
+            $this->getJson('/api/mobile/v1/app/config' . $query)->assertOk()
+                ->assertJsonPath('data.minimum_supported_version', '1.0.17')
+                ->assertJsonPath('data.latest_version', '1.0.17')
+                ->assertJsonPath('data.force_update', true)
+                ->assertJsonPath('data.android_store_url', $store)
+                ->assertJsonPath('data.ios_store_url', null);
+        }
+        foreach (['?platform=ios', '?platform=other', '?platform=', '?platform[]=android'] as $query) {
+            $this->getJson('/api/mobile/v1/app/config' . $query)->assertOk()
+                ->assertJsonPath('data.minimum_supported_version', '1.0.14')
+                ->assertJsonPath('data.latest_version', '1.0.14');
+        }
+        $this->assertSame('1.0.14', DB::table('mobile_app_configs')->where('company_id', 1)->value('minimum_supported_version'));
+    }
+
+    public function test_android_minimum_preserves_newer_optional_releases_and_stricter_shared_requirements()
+    {
+        config(['mobile.company_id' => null, 'mobile.android_required_version' => '1.0.17',
+            'mobile.android_store_url' => 'https://play.google.com/store/apps/details?id=com.kainattravels.kt_mobile_app',
+            'mobile.latest_version' => '1.0.20', 'mobile.minimum_supported_version' => '1.0.9', 'mobile.force_update' => false]);
+        $url = '/api/mobile/v1/app/config?platform=android';
+        $this->getJson($url)->assertOk()->assertJsonPath('data.minimum_supported_version', '1.0.17')
+            ->assertJsonPath('data.latest_version', '1.0.20')->assertJsonPath('data.force_update', false);
+
+        config(['mobile.minimum_supported_version' => '1.0.19', 'mobile.force_update' => true]);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.minimum_supported_version', '1.0.19')
+            ->assertJsonPath('data.latest_version', '1.0.20')->assertJsonPath('data.force_update', true);
+    }
+
+    public function test_inactive_or_invalid_android_settings_leave_the_shared_policy_effective()
+    {
+        config(['mobile.company_id' => null, 'mobile.latest_version' => '1.0.16',
+            'mobile.minimum_supported_version' => '1.0.14', 'mobile.force_update' => false]);
+        $store = 'https://play.google.com/store/apps/details?id=com.kainattravels.kt_mobile_app';
+        foreach ([[null, $store], ['', $store], ['1.0.17+18', $store], ['1.0.17', null], ['1.0.17', 'http://play.google.com/']] as [$required, $link]) {
+            config(['mobile.android_required_version' => $required, 'mobile.android_store_url' => $link]);
+            $this->getJson('/api/mobile/v1/app/config?platform=android')->assertOk()
+                ->assertJsonPath('data.minimum_supported_version', '1.0.14')
+                ->assertJsonPath('data.latest_version', '1.0.16')->assertJsonPath('data.force_update', false);
+        }
+    }
+
+    public function test_platform_policies_preserve_legacy_clients_and_apply_independent_versions_and_links()
+    {
+        require_once database_path('migrations/2026_07_18_000002_create_mobile_app_configs_table.php');
+        require_once database_path('migrations/2026_12_10_000001_create_mobile_app_release_policies_table.php');
+        (new \CreateMobileAppConfigsTable())->up();
+        DB::table('mobile_app_configs')->insert([
+            'company_id' => 1, 'latest_version' => '1.0.16', 'minimum_supported_version' => '1.0.14',
+            'android_store_url' => 'https://play.google.com/old', 'support_phone' => '123456',
+        ]);
+        config(['mobile.android_required_version' => '1.0.15', 'mobile.ios_store_url' => null]);
+        $url = '/api/mobile/v1/app/config';
+        $fields = ['latest_version', 'minimum_supported_version', 'force_update', 'android_store_url', 'ios_store_url', 'support_phone'];
+        $previous = $this->getJson($url)->assertOk()->json('data');
+        (new \CreateMobileAppReleasePoliciesTable())->up();
+        $inherited = $this->getJson($url)->assertOk()->json('data');
+        foreach ($fields as $field) { $this->assertSame($previous[$field], $inherited[$field]); }
+
+        $android = ['company_id' => 1, 'platform' => 'android', 'latest_version' => '1.0.17',
+            'minimum_supported_version' => '1.0.14', 'force_update' => true, 'store_url' => 'https://play.google.com/android'];
+        DB::table('mobile_app_release_policies')->insert($android);
+        DB::table('mobile_app_release_policies')->insert(array_merge($android, [
+            'company_id' => 2, 'platform' => 'ios', 'latest_version' => '9.0.0',
+        ]));
+        foreach (['', '?platform=android'] as $query) {
+            $this->getJson($url . $query)->assertOk()->assertJsonPath('data.latest_version', '1.0.17')
+                ->assertJsonPath('data.minimum_supported_version', '1.0.14')->assertJsonPath('data.force_update', true)
+                ->assertJsonPath('data.android_store_url', $android['store_url'])->assertJsonPath('data.support_phone', '123456');
+        }
+        $this->getJson($url . '?platform=ios')->assertOk()->assertJsonPath('data.latest_version', '1.0.16')
+            ->assertJsonPath('data.force_update', false)->assertJsonPath('data.ios_store_url', null);
+
+        $ios = ['company_id' => 1, 'platform' => 'ios', 'latest_version' => '2.0.2',
+            'minimum_supported_version' => '2.0.0', 'force_update' => false, 'store_url' => 'https://apps.apple.com/app/id1234'];
+        DB::table('mobile_app_release_policies')->insert($ios);
+        $this->getJson($url . '?platform=ios')->assertOk()->assertJsonPath('data.latest_version', '2.0.2')
+            ->assertJsonPath('data.minimum_supported_version', '2.0.0')->assertJsonPath('data.force_update', false)
+            ->assertJsonPath('data.ios_store_url', $ios['store_url']);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.latest_version', '1.0.17')->assertJsonPath('data.force_update', true);
+        foreach (['other', '', '%5B%5D'] as $value) {
+            $this->getJson($url . '?platform=' . $value)->assertOk()->assertJsonPath('data.latest_version', '1.0.16');
+        }
+
+        // Rolling Android back in the portal takes precedence over the old environment minimum.
+        DB::table('mobile_app_release_policies')->where('company_id', 1)->where('platform', 'android')
+            ->update(['latest_version' => '1.0.14', 'force_update' => false]);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.latest_version', '1.0.14')->assertJsonPath('data.force_update', false);
+        $this->getJson($url . '?platform=ios')->assertOk()->assertJsonPath('data.minimum_supported_version', '2.0.0');
+    }
+
     public function test_app_calendar_uses_pakistan_server_date_across_midnight()
     {
         config()->set('mobile.company_id', null);

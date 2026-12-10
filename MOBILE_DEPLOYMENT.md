@@ -1282,3 +1282,22 @@ Deploy the additive loyalty ledger migration and payment/cancellation hooks
 together as described above before enabling the new earning behavior. Git pushes
 alone do not deploy the API, apply migrations, publish an app-store build, or
 change the minimum-supported app version.
+
+## Deploying independent Android and iOS release policies
+
+1. Deploy the mobile configuration reader and apply the additive migration
+   `database/migrations/2026_12_10_000001_create_mobile_app_release_policies_table.php`
+   to the database shared with the ERP. It starts empty. Existing passengers
+   keep their current policy until a platform is saved.
+2. Deploy the `api` settings endpoints and the `mix` portal bundle. New Flutter
+   builds must send their platform. Older distributed Android builds use the
+   no-parameter compatibility path. Any internal iOS test build predating
+   platform reporting should be replaced with a platform-aware build.
+3. Read `/api/mobile/v1/app/config?platform=android` and `?platform=ios` to
+   verify the inherited versions and links, especially any mobile-host
+   environment minimum. Publish the store release and confirm affected users
+   can install it before making it mandatory in the corresponding portal form.
+4. After saving, check both platform responses and the no-parameter response.
+   To roll back a requirement, edit that platform in the portal. Lower the
+   minimum as needed and disable forcing the latest or lower the latest as
+   needed. The next successful app check picks up the change.
