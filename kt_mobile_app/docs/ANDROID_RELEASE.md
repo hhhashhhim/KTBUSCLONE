@@ -30,6 +30,14 @@ local testing against the uploaded backend is complete.
 
 ## Production build
 
+Use Flutter 3.44.0 or later. Its Android embedding skips the legacy status bar,
+navigation bar, and navigation bar divider color setters on Android 15 and later.
+Earlier Android versions still use those methods for compatibility.
+
+Android release builds use Android Gradle Plugin 9.2.1 and Gradle 9.4.1.
+R8 optimizes the release code and removes unused resources in the same pass.
+Use JDK 17 or later to run Gradle.
+
 Create the ignored `dart_defines.production.json` locally with the deployment's
 approved API URL. The current configuration is:
 

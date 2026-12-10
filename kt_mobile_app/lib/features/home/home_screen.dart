@@ -25,6 +25,18 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final passenger = ref.watch(authControllerProvider).passenger;
+    String? rememberedCity;
+    if (passenger?.mobileVerified == true) {
+      ref.watch(prefetchCitiesProvider);
+      ref.watch(prefetchLastDestinationsProvider);
+      final originId = ref.watch(lastOriginProvider);
+      rememberedCity = ref
+          .watch(cityCatalogCacheProvider)
+          .cached(null)
+          ?.where((city) => city.id == originId)
+          .firstOrNull
+          ?.name;
+    }
     final bookings = ref.watch(
       bookingsProvider(ref.watch(passengerSessionProvider)),
     );
@@ -243,16 +255,16 @@ class HomeScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 13),
-                      const Row(
+                      Row(
                         children: [
                           Expanded(
                             child: _RouteField(
                               label: 'FROM',
-                              value: 'Choose origin',
+                              value: rememberedCity ?? 'Choose origin',
                             ),
                           ),
-                          SizedBox(width: 9),
-                          Expanded(
+                          const SizedBox(width: 9),
+                          const Expanded(
                             child: _RouteField(
                               label: 'TO',
                               value: 'Choose destination',

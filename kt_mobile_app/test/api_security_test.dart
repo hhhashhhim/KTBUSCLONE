@@ -1,11 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kt_mobile_app/core/config/app_environment.dart';
 import 'package:kt_mobile_app/core/network/api_client.dart';
 import 'package:kt_mobile_app/core/network/api_exception.dart';
 import 'package:kt_mobile_app/core/storage/token_storage.dart';
+import 'package:kt_mobile_app/features/startup/data/app_config_repository.dart';
 
 class _Tokens extends TokenStorage {
   int reads = 0;
@@ -19,6 +22,7 @@ class _Tokens extends TokenStorage {
 class _Adapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
   int status = 200;
+  String body = '{"success":true,"data":null}';
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -27,7 +31,7 @@ class _Adapter implements HttpClientAdapter {
   ) async {
     requests.add(options);
     return ResponseBody.fromString(
-      '{"success":true,"data":null}',
+      body,
       status,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -41,6 +45,28 @@ class _Adapter implements HttpClientAdapter {
 }
 
 void main() {
+  for (final platform in {
+    TargetPlatform.android: 'android',
+    TargetPlatform.iOS: 'ios',
+  }.entries) {
+    test(
+      'startup sends ${platform.value} when checking the update policy',
+      () async {
+        debugDefaultTargetPlatformOverride = platform.key;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final adapter = _Adapter()..body = '{"success":true,"data":{}}';
+        final api = ApiClient(_Tokens(), httpClientAdapter: adapter);
+        addTearDown(api.dispose);
+
+        await AppConfigRepository(api).fetch();
+
+        final request = adapter.requests.single;
+        expect(request.path, '/app/config');
+        expect(request.uri.queryParameters['platform'], platform.value);
+      },
+    );
+  }
+
   test('production and staging require valid HTTPS API configuration', () {
     for (final environment in ['production', 'staging']) {
       for (final url in [

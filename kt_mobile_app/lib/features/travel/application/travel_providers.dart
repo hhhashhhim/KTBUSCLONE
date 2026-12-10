@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
 import '../../auth/application/auth_controller.dart';
+import '../data/last_origin_preferences.dart';
 import '../data/travel_repository.dart';
 import '../domain/travel_models.dart';
 
@@ -11,9 +12,116 @@ final travelRepositoryProvider = Provider<TravelRepository>(
   (ref) => TravelRepository(ref.watch(apiClientProvider)),
 );
 
-// ERP sharing can change while the app is running. Reload on a new search visit.
+// Origin IDs key destination lists. The null key holds departure cities.
+class CityCatalogCache {
+  CityCatalogCache(this._repository);
+
+  final TravelRepository _repository;
+  final _lists = <int?, List<CityOption>>{};
+  final _pending = <int?, Future<List<CityOption>>>{};
+
+  Map<int, List<CityOption>>? _includedDestinations;
+
+  List<CityOption>? cached(int? originId) {
+    final included = _includedDestinations;
+    if (originId != null && included != null) {
+      return included[originId] ?? const [];
+    }
+    return _lists[originId];
+  }
+
+  bool contains(int? originId, CityOption? selection) =>
+      selection != null &&
+      (cached(originId)?.any((city) => city.id == selection.id) ?? false);
+
+  Future<List<CityOption>> refresh(int? originId) {
+    if (originId != null && _includedDestinations != null) {
+      return Future.value(_includedDestinations![originId] ?? const []);
+    }
+    return _pending.putIfAbsent(
+      originId,
+      () => _load(originId).whenComplete(() {
+        _pending.remove(originId);
+      }),
+    );
+  }
+
+  Future<List<CityOption>> _load(int? originId) async {
+    final cities = originId == null
+        ? await _repository.cities()
+        : await _repository.destinations(originId);
+    if (originId == null) {
+      // Replace the whole snapshot, so a withdrawn pair disappears on refresh.
+      _includedDestinations = cities.every((city) => city.destinations != null)
+          ? {for (final city in cities) city.id: city.destinations!}
+          : null;
+    }
+    return _lists[originId] = List.unmodifiable(cities);
+  }
+}
+
+final cityCatalogCacheProvider = Provider<CityCatalogCache>((ref) {
+  ref.watch(passengerSessionProvider);
+  return CityCatalogCache(ref.watch(travelRepositoryProvider));
+});
+
+final lastOriginPreferencesProvider = Provider(
+  (ref) => LastOriginPreferences(),
+);
+
+final lastOriginProvider = NotifierProvider<LastOriginController, int?>(
+  LastOriginController.new,
+);
+
+class LastOriginController extends Notifier<int?> {
+  int _revision = 0;
+
+  @override
+  int? build() {
+    final passenger = ref.watch(passengerSessionProvider).passengerId;
+    final revision = ++_revision;
+    final sessionRef = ref;
+    if (passenger != null) {
+      ref.watch(lastOriginPreferencesProvider).read(passenger).then((id) {
+        if (sessionRef.mounted && revision == _revision && id != null) {
+          state = id;
+        }
+      });
+    }
+    return null;
+  }
+
+  Future<void> select(int originId) async {
+    final passenger = ref.read(passengerSessionProvider).passengerId;
+    if (passenger == null) return;
+    ++_revision;
+    state = originId;
+    await ref.read(lastOriginPreferencesProvider).write(passenger, originId);
+  }
+}
+
+// On older servers the catalog has no destination lists. Preload the saved
+// origin separately only when that fallback is needed.
+final prefetchLastDestinationsProvider = FutureProvider<void>((ref) async {
+  final cache = ref.watch(cityCatalogCacheProvider);
+  final originId = ref.watch(lastOriginProvider);
+  if (originId == null) return;
+  await ref.watch(prefetchCitiesProvider.future);
+  if (ref.mounted && cache.cached(originId) == null) {
+    await cache.refresh(originId);
+  }
+}, retry: (_, _) => null);
+
+// Warm the cache once on signed-in Home. Each Search visit revalidates it.
+final prefetchCitiesProvider = FutureProvider<List<CityOption>>((ref) {
+  final cache = ref.watch(cityCatalogCacheProvider);
+  if (ref.watch(passengerSessionProvider).passengerId == null) return const [];
+  return cache.refresh(null);
+}, retry: (_, _) => null);
+
 final citiesProvider = FutureProvider.autoDispose<List<CityOption>>(
-  (ref) => ref.watch(travelRepositoryProvider).cities(),
+  (ref) => ref.watch(cityCatalogCacheProvider).refresh(null),
+  retry: (_, _) => null,
 );
 
 // Key private caches by login session. Separate provider instances also prevent
@@ -23,6 +131,9 @@ final savedPassengersProvider = FutureProvider.autoDispose
       if (!_isCurrentSession(ref, session)) return const [];
       return ref.watch(travelRepositoryProvider).savedPassengers();
     });
+
+NetworkImage fleetNetworkImage(String url) =>
+    NetworkImage(url, headers: const {'Cache-Control': 'no-cache'});
 
 final fleetGalleryProvider = FutureProvider<List<FleetMedia>>((ref) async {
   final passengerId = ref.watch(
@@ -39,7 +150,7 @@ final fleetGalleryProvider = FutureProvider<List<FleetMedia>>((ref) async {
         .map((item) => item.imageUrl)
         .where((url) => url.isNotEmpty)
         .toSet()
-        .map((url) => NetworkImage(url).evict()),
+        .map((url) => fleetNetworkImage(url).evict()),
   );
   return items;
 }, retry: (_, _) => null);
@@ -54,13 +165,20 @@ final loyaltyWalletProvider = FutureProvider.autoDispose
 
 final destinationsProvider = FutureProvider.autoDispose
     .family<List<CityOption>, int>(
-      (ref, originId) =>
-          ref.watch(travelRepositoryProvider).destinations(originId),
+      (ref, originId) => ref.watch(cityCatalogCacheProvider).refresh(originId),
+      retry: (_, _) => null,
     );
 
 final schedulesProvider = FutureProvider.autoDispose
     .family<List<TravelSchedule>, SearchQuery>(
-      (ref, query) => ref.watch(travelRepositoryProvider).schedules(query),
+      (ref, query) {
+        ref.watch(passengerSessionProvider);
+        final token = CancelToken();
+        ref.onDispose(token.cancel);
+        return ref
+            .watch(travelRepositoryProvider)
+            .schedules(query, cancelToken: token);
+      },
       // Show search failures immediately; the screen offers an explicit retry.
       retry: (retryCount, error) => null,
     );

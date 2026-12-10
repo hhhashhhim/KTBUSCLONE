@@ -1,6 +1,7 @@
 import java.util.Base64
 import java.util.Properties
 import java.net.URI
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -59,10 +60,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
-    }
-
     buildFeatures {
         resValues = true
     }
@@ -101,7 +98,15 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_11)
     }
 }
 
@@ -110,5 +115,6 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.activity:activity:1.9.0")
     implementation("androidx.biometric:biometric:1.1.0")
 }

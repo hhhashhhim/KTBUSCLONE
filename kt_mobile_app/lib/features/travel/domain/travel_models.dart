@@ -2,14 +2,20 @@ import 'package:intl/intl.dart';
 import '../../payments/domain/booking_payment.dart';
 
 class CityOption {
-  const CityOption({required this.id, required this.name});
+  const CityOption({required this.id, required this.name, this.destinations});
 
   final int id;
   final String name;
 
+  // Absent in flat city responses. An included empty list is authoritative.
+  final List<CityOption>? destinations;
+
   factory CityOption.fromJson(Map<String, dynamic> json) => CityOption(
     id: (json['id'] as num).toInt(),
     name: json['name'].toString(),
+    destinations: (json['destinations'] as List?)
+        ?.map((item) => CityOption.fromJson(item as Map<String, dynamic>))
+        .toList(growable: false),
   );
 }
 

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +10,7 @@ import '../../../core/widgets/app_widgets.dart';
 import '../../../core/widgets/support_links.dart';
 import '../application/startup_controller.dart';
 import '../application/immediate_update.dart';
+import '../domain/update_policy.dart';
 
 class SplashScreen extends ConsumerWidget {
   const SplashScreen({super.key});
@@ -203,10 +202,7 @@ class _ForceUpdateScreenState extends ConsumerState<ForceUpdateScreen> {
     try {
       final handled = await ref.read(immediateUpdateProvider)();
       if (!mounted || handled || !openStore) return;
-      final config = ref.read(mobileAppConfigProvider);
-      final url = Platform.isIOS
-          ? config?.iosStoreUrl
-          : config?.androidStoreUrl;
+      final url = updateStoreUrl(ref.read(mobileAppConfigProvider));
       if (url == null || url.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

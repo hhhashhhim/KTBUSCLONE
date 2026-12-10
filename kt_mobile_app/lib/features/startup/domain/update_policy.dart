@@ -1,4 +1,15 @@
+import 'package:flutter/foundation.dart';
+
 import 'app_config.dart';
+
+String get appUpdatePlatform =>
+    kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase();
+
+String? updateStoreUrl(MobileAppConfig? config) => switch (appUpdatePlatform) {
+  'android' => config?.androidStoreUrl,
+  'ios' => config?.iosStoreUrl,
+  _ => null,
+};
 
 bool requiresAppUpdate(String currentVersion, MobileAppConfig config) =>
     compareAppVersions(currentVersion, config.minimumSupportedVersion) < 0 ||

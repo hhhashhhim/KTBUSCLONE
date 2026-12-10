@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../notifications/notification_providers.dart';
@@ -23,24 +24,31 @@ class AppShell extends ConsumerWidget {
         : path.startsWith('/profile')
         ? 4
         : 0;
-    return Scaffold(
-      body: child,
-      bottomNavigationBar: _LovableBottomBar(
-        selectedIndex: index,
-        unread:
-            ref.watch(mobileAppConfigProvider)?.features.notifications == true
-            ? ref.watch(notificationPageProvider(1)).value?.unread ?? 0
-            : 0,
-        onSelected: (selected) {
-          const routes = [
-            '/home',
-            '/tickets',
-            '/search',
-            '/notifications',
-            '/profile',
-          ];
-          context.go(routes[selected]);
-        },
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarBrightness: Brightness.light,
+        statusBarIconBrightness: Brightness.dark,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        body: SafeArea(top: false, bottom: false, child: child),
+        bottomNavigationBar: _LovableBottomBar(
+          selectedIndex: index,
+          unread:
+              ref.watch(mobileAppConfigProvider)?.features.notifications == true
+              ? ref.watch(notificationPageProvider(1)).value?.unread ?? 0
+              : 0,
+          onSelected: (selected) {
+            const routes = [
+              '/home',
+              '/tickets',
+              '/search',
+              '/notifications',
+              '/profile',
+            ];
+            context.go(routes[selected]);
+          },
+        ),
       ),
     );
   }

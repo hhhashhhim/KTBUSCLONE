@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -42,14 +43,88 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   CityOption? _destination;
   DateTime? _date;
   bool _checkingDate = false;
+  bool _showingResults = false;
+  SearchQuery? _prepared;
+  ProviderSubscription<AsyncValue<List<TravelSchedule>>>? _scheduleListener;
+  Timer? _expiry;
+  DateTime? _warmedDate;
+  final _warmAge = Stopwatch();
+
+  void _warmDay(TravelCalendar? calendar) {
+    if (calendar == null) return;
+    final date = calendar.selection(_date);
+    if (date == _warmedDate && _warmAge.elapsed < const Duration(seconds: 10)) {
+      return;
+    }
+    _warmedDate = date;
+    _warmAge
+      ..reset()
+      ..start();
+    // Older APIs may decline preparation. Search always works independently.
+    Future.sync(
+      () => ref.read(travelRepositoryProvider).prepareScheduleDate(date),
+    ).ignore();
+  }
+
+  void _clearPrepared() {
+    _expiry?.cancel();
+    _scheduleListener?.close();
+    _scheduleListener = null;
+    _prepared = null;
+  }
+
+  void _prepareSchedules() {
+    _clearPrepared();
+    final origin = _origin;
+    final destination = _destination;
+    final calendar = ref.read(travelCalendarProvider).asData?.value;
+    if (origin == null || destination == null || calendar == null) return;
+    final query = SearchQuery(
+      origin: origin,
+      destination: destination,
+      date: calendar.selection(_date),
+    );
+    _prepared = query;
+    // The results screen subscribes to this same request, including when it is still in flight.
+    _scheduleListener = ref.listenManual(schedulesProvider(query), (_, _) {});
+    _expiry = Timer(const Duration(seconds: 10), _clearPrepared);
+  }
+
+  @override
+  void dispose() {
+    _clearPrepared();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final cities = ref.watch(citiesProvider);
+    final cache = ref.watch(cityCatalogCacheProvider);
+    final cityRequest = ref.watch(citiesProvider);
+    final rememberedId = ref.watch(lastOriginProvider);
+    final origins = cache.cached(null);
+    final cities = origins == null ? cityRequest : AsyncData(origins);
+    if (_origin != null && !cache.contains(null, _origin)) {
+      _origin = null;
+      _destination = null;
+    }
+    if (_origin == null && rememberedId != null) {
+      _origin = origins?.where((city) => city.id == rememberedId).firstOrNull;
+    }
     final calendar = ref.watch(travelCalendarProvider);
-    final destinations = _origin == null
+    ref.listen(travelCalendarProvider, (_, next) {
+      if (_warmedDate == null) _warmDay(next.asData?.value);
+    });
+    final destinationRequest = _origin == null
         ? const AsyncValue<List<CityOption>>.data([])
         : ref.watch(destinationsProvider(_origin!.id));
+    final originId = _origin?.id;
+    final options = originId == null ? null : cache.cached(originId);
+    final destinations = options == null
+        ? destinationRequest
+        : AsyncData(options);
+    if (_destination != null && !cache.contains(originId, _destination)) {
+      _destination = null;
+    }
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -110,11 +185,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                       icon: const Icon(Icons.refresh_rounded),
                                       onPressed: () {
                                         ref.invalidate(citiesProvider);
-                                        ref.invalidate(destinationsProvider);
-                                        setState(() {
-                                          _origin = null;
-                                          _destination = null;
-                                        });
+                                        if (originId != null) {
+                                          ref.invalidate(
+                                            destinationsProvider(originId),
+                                          );
+                                        }
                                       },
                                     ),
                                   ],
@@ -130,11 +205,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   label: 'FROM',
                                   iconColor: AppColors.primary,
                                   value: _origin,
-                                  values: values,
-                                  onChanged: (city) => setState(() {
-                                    _origin = city;
-                                    _destination = null;
-                                  }),
+                                  onChanged: (city) {
+                                    if (city == null ||
+                                        !cache.contains(null, city)) {
+                                      return;
+                                    }
+                                    ref
+                                        .read(lastOriginProvider.notifier)
+                                        .select(city.id);
+                                    _clearPrepared();
+                                    setState(() {
+                                      _origin = city;
+                                      _destination = null;
+                                    });
+                                  },
                                 ),
                               ),
                               const SizedBox(height: 14),
@@ -154,16 +238,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   label: 'TO',
                                   iconColor: AppColors.goldDark,
                                   value: _destination,
-                                  values: values,
+                                  originId: originId,
+                                  onOpen: () => _warmDay(
+                                    ref
+                                        .read(travelCalendarProvider)
+                                        .asData
+                                        ?.value,
+                                  ),
                                   onChanged: _origin == null
                                       ? null
-                                      : (city) =>
-                                            setState(() => _destination = city),
+                                      : (city) {
+                                          if (_origin?.id == originId &&
+                                              cache.contains(originId, city)) {
+                                            setState(() => _destination = city);
+                                            _prepareSchedules();
+                                          }
+                                        },
                                 ),
                               ),
                               const SizedBox(height: 14),
+                              if ((cityRequest.hasError && origins != null) ||
+                                  (destinationRequest.hasError &&
+                                      options != null))
+                                const Text(
+                                  'Showing saved cities. Tap refresh to try again.',
+                                ),
                               calendar.when(
-                                skipLoadingOnRefresh: false,
                                 loading: () => const LinearProgressIndicator(),
                                 error: (_, _) => TextButton.icon(
                                   onPressed: () =>
@@ -218,11 +318,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       firstDate: calendar.today,
       lastDate: calendar.lastDate,
     );
-    if (mounted && value != null) setState(() => _date = value);
+    if (mounted && value != null) {
+      setState(() => _date = value);
+      _prepareSchedules();
+    }
   }
 
   Future<void> _search() async {
-    if (_checkingDate) return;
+    if (_checkingDate || _showingResults) return;
     final origin = _origin;
     final destination = _destination;
     if (origin == null || destination == null) {
@@ -233,18 +336,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _message('Origin and destination must be different.');
       return;
     }
-    final calendar = await _refreshCalendar();
+    final known = ref.read(travelCalendarProvider).asData?.value;
+    if (known != null && !known.isRecentlyVerified && _prepared == null) {
+      _prepareSchedules();
+    }
+    final calendar = known != null && known.isRecentlyVerified
+        ? known
+        : await _refreshCalendar();
     if (!mounted || calendar == null) return;
     // City refresh/selection can change while the server date request is pending.
     if (_origin != origin || _destination != destination) return;
-    context.push(
-      '/search/results',
-      extra: SearchQuery(
-        origin: origin,
-        destination: destination,
-        date: calendar.selection(_date),
-      ),
-    );
+    final date = calendar.selection(_date);
+    final prepared = _prepared;
+    final canReuse =
+        prepared != null &&
+        prepared.origin.id == origin.id &&
+        prepared.destination.id == destination.id &&
+        prepared.date == date &&
+        !ref.read(schedulesProvider(prepared)).hasError;
+    final query = canReuse
+        ? prepared
+        : SearchQuery(origin: origin, destination: destination, date: date);
+    if (!canReuse) _clearPrepared();
+    _showingResults = true;
+    try {
+      await context.push<void>('/search/results', extra: query);
+    } finally {
+      _showingResults = false;
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        _prepareSchedules();
+      }
+    }
   }
 
   Future<TravelCalendar?> _refreshCalendar() async {
@@ -301,13 +423,15 @@ class _CityField extends StatelessWidget {
     required this.label,
     required this.iconColor,
     required this.value,
-    required this.values,
+    this.originId,
+    this.onOpen,
     required this.onChanged,
   });
   final String label;
   final Color iconColor;
   final CityOption? value;
-  final List<CityOption> values;
+  final int? originId;
+  final VoidCallback? onOpen;
   final ValueChanged<CityOption?>? onChanged;
 
   @override
@@ -323,18 +447,30 @@ class _CityField extends StatelessWidget {
   );
 
   Future<void> _chooseCity(BuildContext context) async {
+    onOpen?.call();
     final selected = await showModalBottomSheet<CityOption>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _CityPickerSheet(
-        title: label == 'FROM' ? 'Choose departure city' : 'Choose destination',
-        values: values,
-        selected: value,
+      builder: (_) => Consumer(
+        builder: (_, ref, _) {
+          ref.watch(citiesProvider);
+          if (originId != null) {
+            ref.watch(destinationsProvider(originId!));
+          }
+          final cache = ref.watch(cityCatalogCacheProvider);
+          return _CityPickerSheet(
+            title: label == 'FROM'
+                ? 'Choose departure city'
+                : 'Choose destination',
+            values: cache.cached(originId) ?? const [],
+            selected: value,
+          );
+        },
       ),
     );
-    if (selected != null) onChanged?.call(selected);
+    if (context.mounted && selected != null) onChanged?.call(selected);
   }
 }
 
@@ -387,103 +523,109 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOut,
         height: availableHeight * (keyboardVisible ? .96 : .78),
-        decoration: const BoxDecoration(
+        margin: EdgeInsets.only(bottom: media.viewInsets.bottom),
+        child: Material(
           color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: TextField(
-                controller: _searchController,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
-                  hintText: 'Type a city name',
-                  prefixIcon: Icon(Icons.search_rounded),
-                  suffixIcon: Icon(Icons.location_city_outlined),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(99),
                 ),
-                onChanged: (value) {
-                  setState(() => _query = value);
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (_scrollController.hasClients) {
-                      _scrollController.jumpTo(0);
-                    }
-                  });
-                },
               ),
-            ),
-            Expanded(
-              child: results.isEmpty
-                  ? const Center(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
                       child: Text(
-                        'No matching cities',
-                        style: TextStyle(color: AppColors.muted),
-                      ),
-                    )
-                  : Scrollbar(
-                      controller: _scrollController,
-                      thumbVisibility: true,
-                      child: ListView.separated(
-                        controller: _scrollController,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-                        itemCount: results.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final city = results[index];
-                          final selected = city.id == widget.selected?.id;
-                          return ListTile(
-                            title: Text(
-                              city.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            trailing: selected
-                                ? const Icon(
-                                    Icons.check_circle_rounded,
-                                    color: AppColors.primary,
-                                  )
-                                : null,
-                            onTap: () => Navigator.pop(context, city),
-                          );
-                        },
+                        widget.title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-            ),
-          ],
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(
+                    hintText: 'Type a city name',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    suffixIcon: Icon(Icons.location_city_outlined),
+                  ),
+                  onChanged: (value) {
+                    setState(() => _query = value);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (_scrollController.hasClients) {
+                        _scrollController.jumpTo(0);
+                      }
+                    });
+                  },
+                ),
+              ),
+              Expanded(
+                child: results.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No matching cities',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                      )
+                    : Scrollbar(
+                        controller: _scrollController,
+                        thumbVisibility: true,
+                        child: ListView.separated(
+                          controller: _scrollController,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: EdgeInsets.fromLTRB(
+                            8,
+                            0,
+                            8,
+                            16 + media.padding.bottom,
+                          ),
+                          itemCount: results.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final city = results[index];
+                            final selected = city.id == widget.selected?.id;
+                            return ListTile(
+                              title: Text(
+                                city.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              trailing: selected
+                                  ? const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: AppColors.primary,
+                                    )
+                                  : null,
+                              onTap: () => Navigator.pop(context, city),
+                            );
+                          },
+                        ),
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1549,11 +1691,11 @@ class _PassengerCard extends StatelessWidget {
         if (!isSupportedBookingGender(data.gender))
           const UnsupportedBookingGenderNotice(),
         const SizedBox(height: 18),
-        Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFFF0F5F0),
+        Material(
+          color: const Color(0xFFF0F5F0),
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: const Color(0xFFE0EAE1)),
+            side: const BorderSide(color: Color(0xFFE0EAE1)),
           ),
           child: data.loadedFromSaved
               ? const ListTile(

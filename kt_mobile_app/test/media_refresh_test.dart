@@ -220,7 +220,7 @@ void main() {
         final banner = find.byType(AppMediaStrip).first;
         await tester.runAsync(
           () => precacheImage(
-            const NetworkImage(_imageUrl),
+            fleetNetworkImage(_imageUrl),
             tester.element(banner),
           ),
         );
@@ -241,7 +241,7 @@ void main() {
         expect(client.headers.last.values['Cache-Control'], 'no-cache');
         await tester.runAsync(
           () => precacheImage(
-            const NetworkImage(_imageUrl),
+            fleetNetworkImage(_imageUrl),
             tester.element(banner),
           ),
         );

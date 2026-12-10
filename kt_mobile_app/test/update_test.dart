@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -37,6 +38,22 @@ class ReadyStartupController extends StartupController {
 }
 
 void main() {
+  test('the update button uses only the store for the requesting platform', () {
+    const play = 'https://play.google.com/store/apps/details?id=kt';
+    const appStore = 'https://apps.apple.com/app/id123';
+    final both = MobileAppConfig.fromJson({
+      'android_store_url': play,
+      'ios_store_url': appStore,
+    });
+    final androidOnly = MobileAppConfig.fromJson({'android_store_url': play});
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(updateStoreUrl(both), play);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(updateStoreUrl(both), appStore);
+    expect(updateStoreUrl(androidOnly), isNull);
+  });
+
   test('blank optional configuration values are treated as unavailable', () {
     final config = MobileAppConfig.fromJson({
       'support_phone': '',

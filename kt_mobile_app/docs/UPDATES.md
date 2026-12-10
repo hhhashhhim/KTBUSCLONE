@@ -8,7 +8,7 @@ This workflow uses Flutter's documented machine protocol (`app.started`, `app.re
 
 ## Passenger releases
 
-The app checks `GET /api/mobile/v1/app/config` at startup, on resume, and once a minute while foregrounded. This reuses the existing backend contract:
+The app checks `GET /api/mobile/v1/app/config?platform=android` or `?platform=ios` at startup, on resume, and once a minute while foregrounded. The API selects the release policy for the requesting platform and returns these fields:
 
 - `minimum_supported_version`: versions below this are blocked.
 - `force_update: true`: versions below `latest_version` are blocked as well. The latest version remains usable.
@@ -16,7 +16,9 @@ The app checks `GET /api/mobile/v1/app/config` at startup, on resume, and once a
 
 Mandatory updates cannot be skipped through Back, login, or another app route. A failed background check retains the last known requirement. Returning from the store rechecks the policy. Opening the store does not mark the application updated; the installed package version is authoritative.
 
-For every release, increase both the semantic version and build number in `pubspec.yaml`, then publish the signed builds to their distribution channels. Keep the previous required version until an enrolled target device/account actually offers and can install the update. Play Console's “Active / Available to internal testers” status alone does not establish device availability. Only after that device check, set `latest_version` and `minimum_supported_version` to the published semantic version with `force_update: true` in the company's `mobile_app_configs` row. Set real store URLs before requiring an update. The environment defaults apply only when no company override exists. Do not raise the minimum above a version users can actually install. Build-only changes with the same semantic version cannot be distinguished by this API contract.
+For a release, increment the semantic version and build number, then publish the signed build to its store. Once affected accounts can install the release, open **Mobile App → App Settings** and save the corresponding Android or iOS form with the store URL and change reason. Set the latest version and enable **Require latest** to require that release. Set the minimum to the oldest version you still support. A staged rollout can leave some accounts unable to install an update, so wait for availability before enforcing it.
+
+The other platform keeps its policy. A store publication alone does not change the update gate. To roll back, lower the minimum if needed and disable **Require latest** or lower the latest version. The next successful check re-evaluates the installed version. Older passenger builds that omit the platform use the Android policy. Build-number-only changes with the same semantic version cannot be distinguished by this contract.
 
 For Android staging/production builds installed through Google Play, the mandatory-update screen automatically attempts Google's immediate update flow using `in_app_update` 4.2.5 (compatible with this Flutter SDK). The user accepts Play's prompt; Play handles installation and restart. Canceling or failing the flow leaves the update requirement in place. The Update now button retries or opens the configured store link. iOS uses the configured App Store link. Development builds skip Play's flow and use the emulator runner.
 

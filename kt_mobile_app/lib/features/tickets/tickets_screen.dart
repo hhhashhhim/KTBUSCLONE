@@ -20,7 +20,9 @@ import '../travel/presentation/lovable_search_flow.dart';
 import 'trip_ticket_card.dart';
 
 class TicketsScreen extends ConsumerStatefulWidget {
-  const TicketsScreen({super.key});
+  const TicketsScreen({super.key, this.now = DateTime.now});
+
+  final DateTime Function() now;
 
   @override
   ConsumerState<TicketsScreen> createState() => _TicketsScreenState();
@@ -29,6 +31,7 @@ class TicketsScreen extends ConsumerStatefulWidget {
 class _TicketsScreenState extends ConsumerState<TicketsScreen>
     with WidgetsBindingObserver {
   int _tab = 0;
+  Timer? _transitionTimer;
 
   @override
   void initState() {
@@ -43,12 +46,14 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
         ModalRoute.of(context)?.isCurrent == true) {
+      setState(() {});
       ref.invalidate(bookingsProvider);
     }
   }
 
   @override
   void dispose() {
+    _transitionTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -58,16 +63,31 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
     final bookings = ref.watch(
       bookingsProvider(ref.watch(passengerSessionProvider)),
     );
-    final now = DateTime.now();
-    final groups = <List<BookingSummary>>[[], [], []];
+    final now = widget.now();
+    DateTime? nextChange;
+    bool refreshAtChange = false;
+    final groups = [for (final _ in _TripSection.values) <BookingSummary>[]];
     for (final booking in bookings.value ?? <BookingSummary>[]) {
-      final cancelled = booking.status.toLowerCase().contains('cancel');
-      final group = cancelled
-          ? 2
-          : booking.departureAt.isAfter(now)
-          ? 0
-          : 1;
-      groups[group].add(booking);
+      final (section, changeAt) = _classifyTrip(booking, now);
+      if (section != null) groups[section.index].add(booking);
+      if (changeAt == null ||
+          (nextChange != null && changeAt.isAfter(nextChange))) {
+        continue;
+      }
+      refreshAtChange =
+          (changeAt == nextChange && refreshAtChange) ||
+          booking.status.trim().toLowerCase() == 'pending';
+      nextChange = changeAt;
+    }
+    _transitionTimer?.cancel();
+    if (nextChange != null) {
+      _transitionTimer = Timer(nextChange.difference(now), () {
+        if (!mounted) return;
+        setState(() {});
+        if (refreshAtChange) {
+          ref.invalidate(bookingsProvider(ref.read(passengerSessionProvider)));
+        }
+      });
     }
     final filtered = groups[_tab];
     return Scaffold(
@@ -266,6 +286,43 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
       ),
     );
   }
+}
+
+enum _TripSection { upcoming, past, cancelled }
+
+(_TripSection?, DateTime?) _classifyTrip(BookingSummary booking, DateTime now) {
+  final payment = booking.payment;
+  final statuses = {
+    booking.status.trim().toLowerCase(),
+    booking.paymentStatus.trim().toLowerCase(),
+    if (payment != null) payment.status.trim().toLowerCase(),
+  };
+  if (statuses.any((status) => status.contains('cancel'))) {
+    return (_TripSection.cancelled, null);
+  }
+  if (statuses.contains('expired')) {
+    // Older bookings can lack payment metadata. Departure is the latest
+    // possible reservation deadline for those records.
+    final hideAt = (payment?.expiresAt ?? booking.departureAt).add(
+      const Duration(hours: 1),
+    );
+    return now.isBefore(hideAt) ? (_TripSection.past, hideAt) : (null, null);
+  }
+  var upcomingUntil = booking.departureAt;
+  // An overdue pending payment may still settle. Keep it accessible in Past
+  // until the server confirms its outcome.
+  if (payment != null &&
+      statuses.every((status) => status == 'pending') &&
+      !payment.expiresAt.isAfter(upcomingUntil)) {
+    if (!now.isBefore(payment.expiresAt)) {
+      final recheckAt = payment.expiresAt.add(const Duration(hours: 1));
+      return (_TripSection.past, now.isBefore(recheckAt) ? recheckAt : null);
+    }
+    upcomingUntil = payment.expiresAt;
+  }
+  return now.isBefore(upcomingUntil)
+      ? (_TripSection.upcoming, upcomingUntil)
+      : (_TripSection.past, null);
 }
 
 class _TripsTab extends StatelessWidget {

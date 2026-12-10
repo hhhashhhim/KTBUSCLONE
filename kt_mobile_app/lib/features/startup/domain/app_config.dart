@@ -37,6 +37,7 @@ class MobileAppConfig {
     this.supportWhatsapp,
     this.supportEmail,
     this.serverDate,
+    this.serverTime,
   });
 
   final String latestVersion;
@@ -50,6 +51,7 @@ class MobileAppConfig {
   final String? supportWhatsapp;
   final String? supportEmail;
   final String? serverDate;
+  final String? serverTime;
   final AppFeatureFlags features;
 
   factory MobileAppConfig.fromJson(Map<String, dynamic> json) =>
@@ -66,6 +68,7 @@ class MobileAppConfig {
         supportWhatsapp: _nonEmpty(json['support_whatsapp']),
         supportEmail: _nonEmpty(json['support_email']),
         serverDate: _nonEmpty(json['server_date']),
+        serverTime: _nonEmpty(json['server_time']),
         features: AppFeatureFlags.fromJson(
           (json['features'] as Map?)?.cast<String, dynamic>() ?? const {},
         ),

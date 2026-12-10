@@ -247,7 +247,12 @@ class _SavedPassengerEditorState extends ConsumerState<_SavedPassengerEditor> {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
     child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        20 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Form(
         key: _formKey,
         child: Column(

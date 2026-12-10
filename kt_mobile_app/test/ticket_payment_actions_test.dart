@@ -195,15 +195,24 @@ void main() {
     final repository = FakeTravelRepository(booking());
     await pumpTickets(tester, repository, location: '/tickets');
     expect(find.text('Pending'), findsOneWidget);
-    repository.result = booking(state: 'expired');
+    repository.result = booking(
+      state: 'expired',
+      expiresAt: DateTime.now()
+          .subtract(const Duration(minutes: 5))
+          .toUtc()
+          .toIso8601String(),
+    );
     await tester.tap(find.text('KT-00000042'));
     await tester.pumpAndSettle();
     expect(find.text('Booking: expired'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.chevron_left_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Expired'), findsOneWidget);
+    expect(find.text('No upcoming trips'), findsOneWidget);
     expect(find.text('Pending'), findsNothing);
     expect(repository.listReads, greaterThan(1));
+    await tester.tap(find.text('Past'));
+    await tester.pumpAndSettle();
+    expect(find.text('Expired'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

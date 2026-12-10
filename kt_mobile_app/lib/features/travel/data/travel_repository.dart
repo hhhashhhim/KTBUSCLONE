@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
@@ -11,7 +12,7 @@ class TravelRepository {
   final ApiClient _api;
 
   Future<List<CityOption>> cities() async => _list(
-    await _api.get('/cities'),
+    await _api.get('/cities', queryParameters: {'include_destinations': 1}),
   ).map((item) => CityOption.fromJson(_map(item))).toList();
 
   Future<List<FleetMedia>> fleet() async => _list(
@@ -72,8 +73,25 @@ class TravelRepository {
     await _api.get('/destinations', queryParameters: {'origin_id': originId}),
   ).map((item) => CityOption.fromJson(_map(item))).toList();
 
-  Future<List<TravelSchedule>> schedules(SearchQuery query) async => _list(
-    await _api.get('/schedules', queryParameters: query.queryParameters),
+  Future<void> prepareScheduleDate(DateTime date) async {
+    await _api.get(
+      '/schedules',
+      queryParameters: {
+        'prepare_date': 1,
+        'date': DateFormat('yyyy-MM-dd').format(date),
+      },
+    );
+  }
+
+  Future<List<TravelSchedule>> schedules(
+    SearchQuery query, {
+    CancelToken? cancelToken,
+  }) async => _list(
+    await _api.get(
+      '/schedules',
+      queryParameters: query.queryParameters,
+      cancelToken: cancelToken,
+    ),
   ).map((item) => TravelSchedule.fromJson(_map(item))).toList();
 
   Future<SeatLayoutResult> seats(

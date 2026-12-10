@@ -134,11 +134,7 @@ class FleetPhotoImage extends StatelessWidget {
       key: ObjectKey(photo),
       image: photo.isAsset
           ? AssetImage(photo.source)
-          : NetworkImage(
-                  photo.source,
-                  headers: const {'Cache-Control': 'no-cache'},
-                )
-                as ImageProvider,
+          : fleetNetworkImage(photo.source),
       // Keep the complete bus visible, including the tall front-facing photo.
       fit:
           fit ??
