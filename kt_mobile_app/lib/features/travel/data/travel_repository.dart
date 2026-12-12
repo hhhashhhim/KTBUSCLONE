@@ -96,12 +96,14 @@ class TravelRepository {
 
   Future<SeatLayoutResult> seats(
     TravelSchedule schedule,
-    SearchQuery query,
-  ) async => SeatLayoutResult.fromJson(
+    SearchQuery query, {
+    CancelToken? cancelToken,
+  }) async => SeatLayoutResult.fromJson(
     _map(
       await _api.get(
         '/schedules/${schedule.scheduleDetailId}/seats',
         queryParameters: query.queryParameters,
+        cancelToken: cancelToken,
       ),
     ),
   );

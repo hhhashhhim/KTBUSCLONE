@@ -84,15 +84,22 @@ class ProfileScreen extends ConsumerWidget {
                       if (config?.features.notifications == true)
                         _tile(
                           Icons.notifications_none_rounded,
-                          'Alerts',
-                          'Booking and service updates',
-                          onTap: () => context.go('/notifications'),
+                          'Booking updates',
+                          'View messages and manage phone notifications',
+                          onTap: () => context.push('/notifications'),
                         ),
                     ],
                   ),
                   _AccountSection(
                     title: 'Here to help',
                     children: [
+                      if (config?.socialLinks.isNotEmpty == true)
+                        _tile(
+                          Icons.share_outlined,
+                          'Socials',
+                          'Social media and app reviews',
+                          onTap: () => context.go('/socials'),
+                        ),
                       _tile(
                         Icons.support_agent_rounded,
                         'Help & support',

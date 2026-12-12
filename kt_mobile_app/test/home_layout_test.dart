@@ -79,6 +79,10 @@ Future<ProviderContainer> _showHome(
         path: '/tickets',
         builder: (_, _) => const Scaffold(body: Text('All trips')),
       ),
+      GoRoute(
+        path: '/socials',
+        builder: (_, _) => const Scaffold(body: Text('Socials destination')),
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -121,6 +125,21 @@ void main() {
       );
     }
     await loader.load();
+  });
+
+  testWidgets('home opens Socials when no destinations are enabled', (
+    tester,
+  ) async {
+    await _showHome(tester);
+    expect(find.text('Alerts'), findsNothing);
+    expect(find.text('Socials').hitTestable(), findsNWidgets(2));
+    final shortcut = find.descendant(
+      of: find.byType(HomeScreen),
+      matching: find.text('Socials'),
+    );
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(find.text('Socials destination'), findsOneWidget);
   });
 
   testWidgets(

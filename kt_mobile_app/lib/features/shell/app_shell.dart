@@ -1,26 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../notifications/notification_providers.dart';
-import '../startup/application/startup_controller.dart';
 
 import '../../core/theme/app_colors.dart';
 
-class AppShell extends ConsumerWidget {
+class AppShell extends StatelessWidget {
   const AppShell({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
     final index = path.startsWith('/tickets')
         ? 1
         : path.startsWith('/search')
         ? 2
-        : path.startsWith('/notifications')
+        : path == '/socials'
         ? 3
+        : path.startsWith('/notifications')
+        ? -1
         : path.startsWith('/profile')
         ? 4
         : 0;
@@ -34,16 +33,12 @@ class AppShell extends ConsumerWidget {
         body: SafeArea(top: false, bottom: false, child: child),
         bottomNavigationBar: _LovableBottomBar(
           selectedIndex: index,
-          unread:
-              ref.watch(mobileAppConfigProvider)?.features.notifications == true
-              ? ref.watch(notificationPageProvider(1)).value?.unread ?? 0
-              : 0,
           onSelected: (selected) {
             const routes = [
               '/home',
               '/tickets',
               '/search',
-              '/notifications',
+              '/socials',
               '/profile',
             ];
             context.go(routes[selected]);
@@ -57,12 +52,10 @@ class AppShell extends ConsumerWidget {
 class _LovableBottomBar extends StatelessWidget {
   const _LovableBottomBar({
     required this.selectedIndex,
-    this.unread = 0,
     required this.onSelected,
   });
 
   final int selectedIndex;
-  final int unread;
   final ValueChanged<int> onSelected;
 
   @override
@@ -156,12 +149,7 @@ class _LovableBottomBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                _item(
-                  3,
-                  Icons.notifications_none_rounded,
-                  Icons.notifications_rounded,
-                  'Alerts',
-                ),
+                _item(3, Icons.share_outlined, Icons.share_rounded, 'Socials'),
                 _item(
                   4,
                   Icons.person_outline_rounded,
@@ -191,30 +179,24 @@ class _LovableBottomBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Badge(
-                  isLabelVisible: index == 3 && unread > 0,
-                  backgroundColor: AppColors.gold,
-                  textColor: AppColors.foreground,
-                  label: Text(unread > 99 ? '99+' : '$unread'),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOut,
-                    width: 48,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(11),
-                      color: selected ? const Color(0xFF248D4B) : null,
-                      border: Border.all(
-                        color: selected
-                            ? const Color(0xFF79C58F)
-                            : Colors.transparent,
-                      ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  width: 48,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    color: selected ? const Color(0xFF248D4B) : null,
+                    border: Border.all(
+                      color: selected
+                          ? const Color(0xFF79C58F)
+                          : Colors.transparent,
                     ),
-                    child: Icon(
-                      selected ? selectedIcon : icon,
-                      size: 23,
-                      color: selected ? Colors.white : const Color(0xFFD0EAD8),
-                    ),
+                  ),
+                  child: Icon(
+                    selected ? selectedIcon : icon,
+                    size: 23,
+                    color: selected ? Colors.white : const Color(0xFFD0EAD8),
                   ),
                 ),
                 const SizedBox(height: 3),

@@ -107,3 +107,62 @@ frontend checkout were left untouched and excluded from the frontend commit.
 - `kt_mobile_app/test/travel_calendar_test.dart`
 - `kt_mobile_app/test/travel_models_test.dart`
 - `kt_mobile_app/docs/BUILD_REPORT_1.0.16_2026-11-09.md`
+
+## Production submission follow-up — 23 November 2026
+
+Repository: `hhhashhhim/KTBUSCLONE`; frontend branch: `mobile-frontend`.
+The earlier sections describe the 9 November build. This follow-up records the
+subsequent backend deployment and Android production submission.
+
+### Android validation and artifact
+
+- Fresh Flutter analysis passed with no issues; all **280 tests passed**.
+- The owner confirmed physical-device testing. This is owner-provided acceptance;
+  this session did not repeat those device journeys.
+- The existing signed **1.0.16 (17)** AAB was uploaded for production. Its SHA-256
+  is `d3c05b7270a1c02d3f46bbe8b1e345213f72f6bc7be52b67f64f3950e7afe8e5`.
+  No Flutter source, app version, or signing material changed for this submission.
+
+### Backend deployment completed separately
+
+The mobile API received the `55583d40` source update with the default-off loyalty
+rollout guard. Verification matched all **23 packaged file hashes**; **12 files
+changed**. The additive `mobile_loyalty_awards` migration was applied and its
+**16 columns and 4 indexes** were verified. The public mobile API returned HTTP
+200 after deployment. Existing environment settings, cached configuration,
+version/update policy, and the ERP runtime were preserved; `api` and `mix` were
+not changed. The minimum-supported version remains **1.0.14**; **1.0.16 is not
+yet public**.
+
+Automatic mobile loyalty earning remains disabled through the default-off
+`MOBILE_LOYALTY_EARNING_ENABLED` guard. Payment confirmation and wallet redemption
+remain available; existing award reversals remain supported. Enabling new earning
+still requires compatible reversal handling in every actual ERP cancellation
+runtime, including rescheduled tickets. The mobile API deployment alone does not
+satisfy that dependency.
+
+The guarded backend passed the full isolated Composer-locked suite: **462 passed,
+3 optional MySQL tests skipped**, with **3,027 assertions**. The final targeted
+checks for enabled earning, disabled settlement without a ledger, and reversal
+while disabled passed **3 tests / 21 assertions**. These checks used disposable
+SQLite and fake gateways; they did not submit a live payment.
+
+### Play Console submission and current status
+
+- Production release **1.0.16 (17)** was prepared for a **full rollout in Pakistan**.
+- **13 changes** were submitted for review. Play's quick checks passed, and the
+  Console confirmed that the changes are **in review**.
+- Google approval and public availability were still pending at this snapshot.
+  Submission is not confirmation that the app is live. Managed publishing is
+  **off**, so approved changes can publish without a separate managed-publishing
+  release step.
+- The Advertising ID declaration was saved as **No**.
+- Data safety declarations were corrected to include purchase history, app
+  interactions, and gender under other personal information. Sexual orientation
+  and SMS declarations were removed. Retained account, device, and message data
+  were marked as **not ephemeral**.
+
+Remaining external step: Google must approve the submitted changes; confirm the
+public store listing and install availability afterward. The deferred ERP
+cancellation compatibility remains a separate requirement before enabling new
+mobile loyalty earning. No iOS submission is included in this follow-up.

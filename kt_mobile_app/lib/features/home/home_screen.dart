@@ -7,7 +7,6 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_gradients.dart';
 import '../../core/theme/app_radius.dart';
 import '../auth/application/auth_controller.dart';
-import '../startup/application/startup_controller.dart';
 import '../travel/application/travel_providers.dart';
 import '../travel/domain/travel_models.dart';
 import 'adaptive_home_content.dart';
@@ -40,7 +39,6 @@ class HomeScreen extends ConsumerWidget {
     final bookings = ref.watch(
       bookingsProvider(ref.watch(passengerSessionProvider)),
     );
-    final config = ref.watch(mobileAppConfigProvider);
     final now = ref.watch(homeClockProvider).value ?? DateTime.now();
     BookingSummary? upcoming;
     for (final booking in bookings.asData?.value ?? const <BookingSummary>[]) {
@@ -162,33 +160,18 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    if (config?.features.notifications == true) ...[
-                      const SizedBox(width: 9),
-                      Stack(
-                        children: [
-                          Material(
-                            color: AppColors.surfaceAlt,
-                            elevation: 4,
-                            shadowColor: const Color(0x4020442E),
-                            shape: const CircleBorder(),
-                            child: IconButton(
-                              onPressed: () => context.go('/notifications'),
-                              icon: const Icon(
-                                Icons.notifications_none_rounded,
-                              ),
-                            ),
-                          ),
-                          const Positioned(
-                            right: 10,
-                            top: 8,
-                            child: CircleAvatar(
-                              radius: 3.5,
-                              backgroundColor: AppColors.gold,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(width: 9),
+                    Material(
+                      color: AppColors.surfaceAlt,
+                      elevation: 4,
+                      shadowColor: const Color(0x4020442E),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Socials',
+                        onPressed: () => context.go('/socials'),
+                        icon: const Icon(Icons.share_outlined),
                       ),
-                    ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -319,16 +302,14 @@ class HomeScreen extends ConsumerWidget {
                         onTap: () => context.go('/profile'),
                       ),
                     ),
-                    if (config?.features.notifications == true) ...[
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: _QuickAction(
-                          icon: Icons.notifications_none_rounded,
-                          label: 'Alerts',
-                          onTap: () => context.go('/notifications'),
-                        ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: _QuickAction(
+                        icon: Icons.share_outlined,
+                        label: 'Socials',
+                        onTap: () => context.go('/socials'),
                       ),
-                    ],
+                    ),
                     const SizedBox(width: 9),
                     Expanded(
                       child: _QuickAction(

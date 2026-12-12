@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -22,8 +23,9 @@ class _SeatRepository implements TravelRepository {
   @override
   Future<SeatLayoutResult> seats(
     TravelSchedule schedule,
-    SearchQuery query,
-  ) async => SeatLayoutResult(seats: layout, maximumSelectable: 5);
+    SearchQuery query, {
+    CancelToken? cancelToken,
+  }) async => SeatLayoutResult(seats: layout, maximumSelectable: 5);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

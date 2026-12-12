@@ -663,6 +663,10 @@ class _ScheduleResultsScreenState extends ConsumerState<ScheduleResultsScreen> {
   Widget build(BuildContext context) {
     final query = widget.query;
     final schedules = ref.watch(schedulesProvider(query));
+    final seatLoader = ref.watch(seatLayoutLoaderProvider(query));
+    final canPrepareSeats =
+        ModalRoute.isCurrentOf(context) == true &&
+        ref.watch(passengerSessionProvider).passengerId != null;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -676,7 +680,10 @@ class _ScheduleResultsScreenState extends ConsumerState<ScheduleResultsScreen> {
             ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () => ref.refresh(schedulesProvider(query).future),
+                onRefresh: () {
+                  seatLoader.discard();
+                  return ref.refresh(schedulesProvider(query).future);
+                },
                 child: schedules.when(
                   skipLoadingOnRefresh: false,
                   loading: () =>
@@ -710,6 +717,16 @@ class _ScheduleResultsScreenState extends ConsumerState<ScheduleResultsScreen> {
                           ),
                         ],
                       );
+                    }
+                    if (canPrepareSeats) {
+                      final firstBookable = sorted
+                          .where(
+                            (s) => s.availableSeats > 0 && s.lowestFare != null,
+                          )
+                          .firstOrNull;
+                      if (firstBookable != null) {
+                        seatLoader.prepare(firstBookable);
+                      }
                     }
                     return ListView.separated(
                       physics: const AlwaysScrollableScrollPhysics(),
@@ -798,8 +815,8 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
     final flow = ref.read(bookingFlowProvider);
     if (_request == null && flow.query != null && flow.schedule != null) {
       _request = ref
-          .read(travelRepositoryProvider)
-          .seats(flow.schedule!, flow.query!);
+          .read(seatLayoutLoaderProvider(flow.query!))
+          .open(flow.schedule!);
     }
   }
 

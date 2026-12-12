@@ -12,6 +12,7 @@ import '../features/profile/delete_account_screen.dart';
 import '../features/profile/saved_passengers_screen.dart';
 import '../features/profile/wallet_screen.dart';
 import '../features/shell/app_shell.dart';
+import '../features/socials/socials_screen.dart';
 import '../features/startup/presentation/startup_screens.dart';
 import '../features/startup/application/startup_controller.dart';
 import '../features/tickets/tickets_screen.dart';
@@ -142,6 +143,10 @@ final appRouter = GoRouter(
           bookingId: int.tryParse(state.pathParameters['bookingId'] ?? '') ?? 0,
         ),
       ),
+    ),
+    GoRoute(
+      path: '/socials',
+      builder: (_, _) => const AppShell(child: SocialsScreen()),
     ),
     GoRoute(
       path: '/notifications/:id',

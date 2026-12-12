@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -182,6 +184,70 @@ final schedulesProvider = FutureProvider.autoDispose
       // Show search failures immediately; the screen offers an explicit retry.
       retry: (retryCount, error) => null,
     );
+
+final seatLayoutLoaderProvider = Provider.autoDispose
+    .family<SeatLayoutLoader, SearchQuery>((ref, query) {
+      ref.watch(passengerSessionProvider);
+      final loader = SeatLayoutLoader(
+        ref.watch(travelRepositoryProvider),
+        query,
+      );
+      ref.onDispose(loader.discard);
+      return loader;
+    });
+
+class SeatLayoutLoader {
+  SeatLayoutLoader(this._repository, this._query);
+
+  static const _maximumAge = Duration(seconds: 10);
+  final TravelRepository _repository;
+  final SearchQuery _query;
+  final _age = Stopwatch();
+  TravelSchedule? _candidate;
+  Future<SeatLayoutResult>? _request;
+  CancelToken? _cancelToken;
+  Timer? _expiry;
+
+  void prepare(TravelSchedule schedule) {
+    if (identical(schedule, _candidate)) return;
+    discard();
+    _candidate = schedule;
+    final token = _cancelToken = CancelToken();
+    _age
+      ..reset()
+      ..start();
+    final request = _request = Future.sync(
+      () => _repository.seats(schedule, _query, cancelToken: token),
+    );
+    _expiry = Timer(_maximumAge, discard);
+    request.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        if (identical(_request, request)) discard();
+      },
+    );
+  }
+
+  Future<SeatLayoutResult> open(TravelSchedule schedule) {
+    final request =
+        identical(schedule, _candidate) && _age.elapsed < _maximumAge
+        ? _request
+        : null;
+    _candidate = null;
+    // The seat screen now owns this request, including any remaining network wait.
+    if (request != null) _cancelToken = null;
+    discard();
+    return request ?? _repository.seats(schedule, _query);
+  }
+
+  void discard() {
+    _expiry?.cancel();
+    _cancelToken?.cancel();
+    _cancelToken = null;
+    _request = null;
+    // Keep the candidate so an unrelated rebuild cannot start a polling loop.
+  }
+}
 
 final bookingsProvider = FutureProvider.autoDispose
     .family<List<BookingSummary>, PassengerSession>(
