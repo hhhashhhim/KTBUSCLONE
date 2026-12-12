@@ -128,6 +128,10 @@
 .cc-topic-picker .cc-actions { justify-content: flex-start; gap: 7px; margin-top: 8px; }
 .cc-shift-bar { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid #edf1ee; }
 .cc-shift-bar .cc-field { margin: 0; width: 170px; }
+.cc-shift-bar .cc-call-direction { margin: 0; }
+.cc-call-direction legend { float: none; width: auto; font-size: 12px; color: #41554b; margin-bottom: 5px; }
+.cc-direction-options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-height: 39px; }
+.cc-direction-options input { accent-color: var(--cc-green); }
 .cc-shift-details { padding-top: 15px; flex: 1; min-width: 180px; }
 .cc-search-row { display: flex; align-items: center; gap: 8px; margin: 7px 0 9px; }
 .cc-search-row input { min-width: 0; flex: 1; }

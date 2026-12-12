@@ -28,7 +28,7 @@ function load(name) {
     parser.parse(parsed.descriptor.script.content, { sourceType: 'module' });
     const context = {
         URL, FormData, Blob, crypto: require('node:crypto'), ...api, module: { exports: {} }, request: (...args) => requestHandler(...args),
-        AppControls: {}, ReleaseSettings: {}, PassengerLimits: {}, PassengerWallet: {}, MobileFilters: {}, MobilePagination: {}, MobileDialog: {}, mobileAppSelect2: {},
+        AppControls: {}, ReleaseSettings: {}, SocialSettings: {}, PassengerLimits: {}, PassengerWallet: {}, MobileFilters: {}, MobilePagination: {}, MobileDialog: {}, mobileAppSelect2: {},
         Availability: {}, LoginActivity: {}, Overview: {}, Passengers: {}, Bookings: {}, Payments: {}, Reports: {}, Settings: {}, Content: {}, Activity: {}, Notifications: {},
         window: { confirm: () => true },
     };
@@ -94,6 +94,52 @@ function state(component, extra = {}) {
     await notices.send(); await notices.send(); assert.equal(sendAttempts[0].request_key,sendAttempts[1].request_key,'A retry uses the same idempotency key');
     notices.invalidatePreview(); await notices.send(); assert.equal(sendAttempts.length,2,'Edits require a new preview');
     notices.passengerText='12,wrong'; assert.throws(()=>notices.payload(),/valid passenger IDs/);
+    const filterOptions = { permissions: { users_view: true, users_sensitive: true, all_terminals: true } };
+    const list = state(load('Bookings'), { options: filterOptions });
+    assert.equal(list.filters.from, api.today());
+    assert.equal(list.filters.to, api.today());
+    assert.equal(list.canSearchContacts, true);
+    list.setScheduleDate('2026-12-12');
+    assert.equal(list.filters.from, '', 'A scheduled trip may have been booked days earlier');
+    assert.equal(list.filters.to, '');
+    Object.assign(list.filters, { seat_no: '12 UP', route_id: '3', schedule_time: '14:30', customer_name: 'Ali',
+        cnic: '35202-1234567-1', phone: '+92 300 1234561', status: 'confirmed', terminal_id: '10' });
+    const queries = [];
+    requestHandler = async (_vm, method, endpoint, body, params) => {
+        assert.equal(method, 'post');
+        assert.equal(endpoint, 'bookings/search');
+        assert.equal(params, undefined, 'Customer details must stay out of URLs');
+        queries.push({ ...body });
+        return { items: [{ id: 100 }], pagination: { current_page: body.page } };
+    };
+    await list.load(1, true);
+    assert.deepEqual(queries[0], { ...list.filters, page: 1 });
+    list.filters.seat_no = '7';
+    await list.load(2);
+    assert.deepEqual(queries[1], { ...queries[0], page: 2 }, 'Page changes keep the applied filters');
+    list.filters.from = '2026-12-01';
+    list.filters.to = '2026-12-05';
+    list.setScheduleDate('2026-12-13');
+    await list.load(1, true);
+    assert.equal(queries[2].from, '2026-12-01', 'Explicit booking dates can narrow a schedule search');
+    assert.equal(queries[2].seat_no, '7');
+    await list.resetFilters();
+    assert.equal(queries[3].page, 1);
+    assert.equal(queries[3].from, api.today());
+    assert.equal(queries[3].environment, 'live');
+    for (const key of ['seat_no', 'route_id', 'schedule_date', 'schedule_time', 'customer_name', 'phone', 'cnic']) {
+        assert.equal(queries[3][key], '', 'Reset clears ' + key);
+    }
+    for (const denied of ['users_view', 'users_sensitive']) {
+        const permissions = { users_view: true, users_sensitive: true, [denied]: false };
+        const scoped = state(load('Bookings'), { options: { permissions } });
+        assert.equal(scoped.canSearchContacts, false);
+        scoped.filters.cnic = '35202-1234567-1';
+        scoped.filters.phone = '03001234561';
+        await scoped.load(1, true);
+        assert.ok(!('cnic' in queries[queries.length - 1]) && !('phone' in queries[queries.length - 1]));
+    }
+
     const booking = state(load('Bookings'), { options: { permissions: { seats_refund: true } } });
     booking.detail = { active_seats: 2, tickets: [
         { id: 1, type: 'advance booking', seat_no: 7, deleted_at: null },
@@ -162,6 +208,32 @@ function state(component, extra = {}) {
     await ios.save(); assert.equal(ios.canSave, false); assert.equal(ios.dirty, true);
     settings.$refs = { releases: [android, ios] };
     ios.saving = true; assert.equal(settings.confirmLeave(), false);
+
+    const socials = state(load('SocialSettings'), { editable: true });
+    const hidden = Object.fromEntries(socials.channels.map(({ key }) => [key, { enabled: false, url: null }]));
+    const socialWrites = [];
+    requestHandler = async (_vm, method, endpoint, body) => {
+        assert.equal(endpoint, 'settings/socials');
+        if (method === 'get') return { links: hidden, revision: 's1' };
+        socialWrites.push(body);
+        return { revision: 's2', links: { ...body.links, instagram: { enabled: true, url: 'https://www.instagram.com/example' } } };
+    };
+    await socials.load();
+    socials.links.instagram = { enabled: true, url: '@example' };
+    socials.reason = 'Publish Instagram';
+    await socials.save();
+    assert.equal(socialWrites[0].links.instagram.url, '@example');
+    assert.equal(socialWrites[0].revision, 's1');
+    assert.equal(socials.links.instagram.url, 'https://www.instagram.com/example');
+    assert.equal(socials.dirty, false);
+    socials.links.instagram.enabled = false;
+    socials.reason = 'Hide temporarily';
+    assert.equal(socials.payload().instagram.url, 'https://www.instagram.com/example');
+    socials.editable = false; await socials.save(); assert.equal(socialWrites.length, 1);
+    socials.editable = true;
+    requestHandler = async () => { throw Object.assign(new Error('Reload social links'), { status: 409 }); };
+    await socials.save(); assert.equal(socials.canSave, false); assert.equal(socials.dirty, true);
+    settings.$refs = { socials }; socials.saving = true; assert.equal(settings.confirmLeave(), false);
 
     const users = state(load('Passengers'));
     let resolveOld;
@@ -281,5 +353,5 @@ function state(component, extra = {}) {
     requestHandler = async () => { throw new Error('Analytics unavailable'); }; await logins.load(); assert.equal(logins.data, null); assert.equal(logins.error, 'Analytics unavailable');
 
     await assert.rejects(api.request({ callApi: async () => ({ status: 422, data: { errors: { reason: ['Enter a reason.'] } } }) }, 'put', 'settings', {}), /Enter a reason/);
-    console.log('PASS all Mobile App SFCs compile; CNIC display/masking and user report filters/pagination; seat types and cancellation policies, guarded mutations, settings preservation, blacklist privileges, limit payloads, forced reset, app controls, stale search/error states, fleet filters, live environment defaults, permission routing, and API errors');
+    console.log('PASS all Mobile App SFCs compile; booking search, reset, permissions and pagination; CNIC display/masking and user report filters/pagination; seat types and cancellation policies, guarded mutations, settings preservation, blacklist privileges, limit payloads, forced reset, app controls, stale search/error states, fleet filters, live environment defaults, permission routing, and API errors');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -13,7 +13,22 @@
                         <div v-if="formError" class="cc-alert" role="alert">{{ formError }}</div>
                         <p v-if="opening" role="status">Opening call…</p>
                         <template v-else>
-                            <div class="cc-shift-bar"><div class="cc-field"><label for="call-shift">Your shift</label><select v-cc-select2 id="call-shift" v-model.number="form.shift" @change="setShift" :disabled="saving || !editable" :aria-invalid="!!fieldErrors.shift"><option value="">Choose shift once</option><option v-for="shift in options.shifts" :key="shift" :value="shift">Shift {{ shift }}</option></select><span v-if="fieldErrors.shift" class="cc-field-error">{{ fieldErrors.shift[0] }}</span></div><details class="cc-shift-details"><summary>{{ form.call_date }} · Shift date</summary><label for="call-date">Change for an overnight shift</label><input id="call-date" type="date" v-model="form.call_date" :min="yesterday()" :max="today()" :disabled="!!editing || saving || !editable"><span v-if="fieldErrors.call_date" class="cc-field-error">{{ fieldErrors.call_date[0] }}</span></details></div>
+                            <div class="cc-shift-bar">
+                                <div class="cc-field"><label for="call-shift">Your shift</label><select v-cc-select2 id="call-shift" v-model.number="form.shift" @change="setShift" :disabled="saving || !editable" :aria-invalid="!!fieldErrors.shift"><option value="">Choose shift once</option><option v-for="shift in options.shifts" :key="shift" :value="shift">Shift {{ shift }}</option></select><span v-if="fieldErrors.shift" class="cc-field-error">{{ fieldErrors.shift[0] }}</span></div>
+                                <details class="cc-shift-details"><summary>{{ form.call_date }} · Shift date</summary><label for="call-date">Change for an overnight shift</label><input id="call-date" type="date" v-model="form.call_date" :min="yesterday()" :max="today()" :disabled="!!editing || saving || !editable"><span v-if="fieldErrors.call_date" class="cc-field-error">{{ fieldErrors.call_date[0] }}</span></details>
+                                <fieldset v-if="options.call_directions?.length" class="cc-call-direction" :disabled="saving || !editable">
+                                    <legend>Call direction</legend>
+                                    <div class="cc-direction-options">
+                                        <label v-for="direction in options.call_directions" :key="direction.value" class="cc-checkbox">
+                                            <input type="radio" name="call-direction" v-model="form.call_direction" :value="direction.value"
+                                                :aria-invalid="!!fieldErrors.call_direction" :aria-describedby="fieldErrors.call_direction ? 'call-direction-error' : null">
+                                            {{ direction.label }}
+                                        </label>
+                                    </div>
+                                    <p v-if="editing && !form.call_direction" class="cc-muted">Direction not recorded.</p>
+                                    <p v-if="fieldErrors.call_direction" id="call-direction-error" class="cc-field-error" role="alert">{{ fieldErrors.call_direction[0] }}</p>
+                                </fieldset>
+                            </div>
                             <fieldset class="cc-category-picker" :disabled="saving || !editable"><legend>What is the call about?</legend><div class="cc-category-buttons" :class="{ 'cc-six-categories': availableCategories.length > 4 }"><button v-for="item in availableCategories" :key="item.value" type="button" class="cc-category" :class="{ selected: form.category === item.value }" :aria-pressed="form.category === item.value" @click="chooseCategory(item.value)">{{ item.label }}</button></div></fieldset>
                             <div v-if="form.category === 'GI'" class="cc-topic-picker"><span class="cc-label">Information requested</span><div class="cc-actions"><button v-for="topic in topics" :key="topic.value" type="button" class="cc-button secondary small" :class="{ 'cc-chosen': form.inquiry_topic === topic.value }" :aria-pressed="form.inquiry_topic === topic.value" :disabled="saving || !editable" @click="form.inquiry_topic = topic.value">{{ topic.label }}</button></div><span v-if="fieldErrors.inquiry_topic" class="cc-field-error">{{ fieldErrors.inquiry_topic[0] }}</span></div>
 
@@ -64,7 +79,7 @@
                                 <div v-if="editable" class="cc-save-bar"><button type="submit" class="cc-button" :disabled="saving">{{ saving && savingOutcome !== 'follow_up' ? 'Saving…' : form.category === 'C' ? 'Save complaint' : isSeatChange ? 'Save call' : 'Save & finish' }}</button><button type="button" class="cc-button secondary" v-if="options.permissions.manage_callbacks" @click="saveCall('follow_up')" :disabled="saving">{{ saving && savingOutcome === 'follow_up' ? 'Saving…' : needsFollowup ? 'Save follow-up' : 'Save for follow-up' }}</button></div>
                                 <p v-else class="cc-note">Your role allows viewing this call. Editing is not available.</p>
                             </form>
-                            <details v-if="history || historyLoading || historyError" class="cc-history" :open="!!history?.open_complaint_count"><summary>Previous conversations <span v-if="history?.open_complaint_count" class="cc-open-count">{{ history.open_complaint_count }} open complaints</span></summary><p v-if="historyLoading" role="status">Loading history…</p><p v-if="historyError" class="cc-field-error">{{ historyError }}</p><template v-if="history"><h3 v-if="history.open_complaints.length">Unresolved complaints</h3><div v-for="call in historyCalls" :key="call.id" class="cc-ticket"><strong>{{ call.reference }} · {{ categoryLabel(call.category) }} · {{ statusLabel(call.status) }}</strong><p>{{ call.remarks || 'No notes recorded.' }}</p><p v-if="seatChangeSummary(call)" class="cc-muted">{{ seatChangeSummary(call) }}</p><p v-if="journeySummary(call)" class="cc-muted">{{ journeySummary(call) }}</p><p class="cc-muted">{{ time(call.called_at) }} · {{ call.assignee?.name || call.agent?.name }}<span v-if="call.callback_at"> · Callback {{ time(call.callback_at) }}</span></p><button type="button" class="cc-link" v-if="canFollowupCall(call)" @click="startFollowup(call)" :disabled="saving">Follow up this call</button></div><p v-if="!historyCalls.length">No previous calls in your permitted scope.</p></template></details>
+                            <details v-if="history || historyLoading || historyError" class="cc-history" :open="!!history?.open_complaint_count"><summary>Previous conversations <span v-if="history?.open_complaint_count" class="cc-open-count">{{ history.open_complaint_count }} open complaints</span></summary><p v-if="historyLoading" role="status">Loading history…</p><p v-if="historyError" class="cc-field-error">{{ historyError }}</p><template v-if="history"><h3 v-if="history.open_complaints.length">Unresolved complaints</h3><div v-for="call in historyCalls" :key="call.id" class="cc-ticket"><strong>{{ call.reference }} · <span v-if="call.call_direction">{{ directionLabel(call.call_direction) }} · </span>{{ categoryLabel(call.category) }} · {{ statusLabel(call.status) }}</strong><p>{{ call.remarks || 'No notes recorded.' }}</p><p v-if="seatChangeSummary(call)" class="cc-muted">{{ seatChangeSummary(call) }}</p><p v-if="journeySummary(call)" class="cc-muted">{{ journeySummary(call) }}</p><p class="cc-muted">{{ time(call.called_at) }} · {{ call.assignee?.name || call.agent?.name }}<span v-if="call.callback_at"> · Callback {{ time(call.callback_at) }}</span></p><button type="button" class="cc-link" v-if="canFollowupCall(call)" @click="startFollowup(call)" :disabled="saving">Follow up this call</button></div><p v-if="!historyCalls.length">No previous calls in your permitted scope.</p></template></details>
                             <details v-if="editing?.audit?.length" class="cc-history"><summary>Changes to this call</summary><ul class="cc-audit"><li v-for="item in editing.audit" :key="item.id">{{ item.action }} · {{ item.actor?.name || 'System' }} · {{ time(item.created_at) }}</li></ul></details>
                         </template>
                     </div>
@@ -78,7 +93,7 @@
                 <form class="cc-list-tools" @submit.prevent="fetchCalls(1)"><div class="cc-search-row"><input type="search" v-model.trim="filters.search" aria-label="Search call log" placeholder="Call reference, caller, or phone" maxlength="100"><button class="cc-button secondary small" :disabled="loading">Find</button></div><details><summary>More filters</summary><div class="cc-grid"><div v-if="queue === 'today' || queue === 'all'" class="cc-field"><label for="filter-date">Date</label><input id="filter-date" type="date" v-model="filters.date"></div><div class="cc-field"><label for="filter-shift">Shift</label><select v-cc-select2 id="filter-shift" v-model="filters.shift"><option value="">All shifts</option><option v-for="shift in options.shifts" :key="shift" :value="shift">Shift {{ shift }}</option></select></div><div v-if="queue !== 'open_complaints'" class="cc-field"><label for="filter-category">Category</label><select v-cc-select2 id="filter-category" v-model="filters.category"><option value="">All categories</option><option v-for="item in options.categories" :key="item.value" :value="item.value">{{ item.label }}</option></select></div><div v-if="queue === 'today' || queue === 'all'" class="cc-field"><label for="filter-status">Status</label><select v-cc-select2 id="filter-status" v-model="filters.status"><option value="">All statuses</option><option v-for="item in options.statuses" :key="item.value" :value="item.value">{{ item.label }}</option></select></div><div v-if="options.permissions.all_terminals" class="cc-field"><label for="filter-terminal">Terminal</label><select v-cc-select2 id="filter-terminal" v-model="filters.terminal_id"><option value="">All permitted terminals</option><option v-for="terminal in options.terminals" :key="terminal.id" :value="terminal.id">{{ terminal.name }}</option></select></div></div><button class="cc-button secondary small" :disabled="loading">Apply filters</button></details></form>
                 <div v-if="listError" class="cc-alert" role="alert">{{ listError }} <button class="cc-link" @click="fetchCalls(1)">Try again</button></div><div v-else-if="loading" class="cc-empty" role="status">Loading calls…</div><div v-else-if="!calls.length" class="cc-empty"><h3>{{ queue === 'callbacks_due' ? 'No callbacks due' : queue === 'open_complaints' ? 'No open complaints' : queue === 'awaiting_agreement' ? 'No calls awaiting agreement' : 'No calls found' }}</h3><p>{{ queue === 'callbacks_due' ? 'Future callbacks will appear here when due.' : 'Try another queue or record a new call.' }}</p></div>
                 <article v-for="call in loading ? [] : calls" :key="call.id" class="cc-work-item">
-                    <div class="cc-card-header compact"><strong>{{ call.reference }} · {{ categoryLabel(call.category) }}</strong><span class="cc-status" :class="call.status">{{ statusLabel(call.status) }}</span></div>
+                    <div class="cc-card-header compact"><strong>{{ call.reference }} · <span v-if="call.call_direction">{{ directionLabel(call.call_direction) }} · </span>{{ categoryLabel(call.category) }}</strong><span class="cc-status" :class="call.status">{{ statusLabel(call.status) }}</span></div>
                     <p class="cc-muted">Agent: {{ call.agent?.name || 'Former agent' }} · Passenger: {{ call.passenger?.name || call.caller_name || 'Not recorded' }} · Logged: {{ time(call.called_at) }}</p>
                     <p v-if="call.caller_phone" class="cc-muted">Phone: {{ call.caller_phone }}</p>
                     <p v-if="call.inquiry_topic">{{ topicLabel(call.inquiry_topic) }}</p>
@@ -96,7 +111,7 @@ import callCenterSelect2 from './callCenterSelect2';
 import PassengerLookup from './PassengerLookup.vue';
 import QuickAnswers from './QuickAnswers.vue';
 import { request, pakistanDate, callbackValue, inputDateTime, displayTime, callQueueParams, savedShift, rememberShift, bookingTime, seatChangeSummary } from './callCenter';
-function blankCall(shift = '') { return { call_date: pakistanDate(), shift, category: 'GI', inquiry_topic: '', status: 'new', caller_name: '', caller_phone: '', customer_id: null, ticket_id: null, seat_count: 0, remarks: '', assigned_to: '', assigned_to_ids: [], callback_at: '', parent_call_id: '', external_reference: '', complaint_from_city: '', complaint_to_city: '', complaint_bus_time: '', complaint_seat_number: '', customer_response: '', change_seat_count: 1, proposed_refund_amount: '', proposed_travel_date: '', proposed_bus_time: '' }; }
+function blankCall(shift = '') { return { call_date: pakistanDate(), shift, call_direction: 'incoming', category: 'GI', inquiry_topic: '', status: 'new', caller_name: '', caller_phone: '', customer_id: null, ticket_id: null, seat_count: 0, remarks: '', assigned_to: '', assigned_to_ids: [], callback_at: '', parent_call_id: '', external_reference: '', complaint_from_city: '', complaint_to_city: '', complaint_bus_time: '', complaint_seat_number: '', customer_response: '', change_seat_count: 1, proposed_refund_amount: '', proposed_travel_date: '', proposed_bus_time: '' }; }
 export default {
     directives: { ccSelect2: callCenterSelect2 },
     components: { PassengerLookup, QuickAnswers }, props: { options: { type: Object, required: true } },
@@ -125,6 +140,7 @@ export default {
         canFollowupCall(call) { return this.canFollowup && (!['RF', 'RS'].includes(call.category) || this.options.permissions.update); },
         yesterday() { return pakistanDate(new Date(Date.now() - 86400000)); },
         categoryLabel(value) { return this.options.categories.find(item => item.value === value)?.label || value; },
+        directionLabel(value) { return this.options.call_directions?.find(item => item.value === value)?.label || value; },
         statusLabel(value) { return value === 'closed' ? 'Finished' : value === 'waiting' ? 'Follow-up needed' : this.options.statuses.find(item => item.value === value)?.label || value; },
         topicLabel(value) { return this.topics.find(item => item.value === value)?.label || value; },
         isDue(value) { return new Date(value.replace(' ', 'T') + (/(Z|[+-]\d\d:\d\d)$/.test(value) ? '' : '+05:00')) <= new Date(); },
@@ -158,7 +174,31 @@ export default {
         async findEarlierCalls() { const number = ++this.parentNumber; this.parentLoading = true; this.parentError = ''; this.parentSearched = false; this.earlierCalls = []; try { const data = await request(this, 'get', 'calls', null, { search: this.earlierSearch }); if (number === this.parentNumber) { this.earlierCalls = data.data.filter(call => (!this.editing || call.id < this.editing.id) && (!this.isSeatChange || call.category === this.form.category)); this.parentSearched = true; } } catch (error) { if (number === this.parentNumber) this.parentError = error.message; } finally { if (number === this.parentNumber) this.parentLoading = false; } },
         callAssigneeIds(call) { return call.assignees?.length ? call.assignees.map(agent => agent.id) : (call.assigned_to ? [call.assigned_to] : []); },
         assigneeNames(call) { return call.assignees?.length ? call.assignees.map(agent => agent.name).join(', ') : call.assignee?.name || 'Unassigned'; },
-        async openCall(id) { if (!await this.confirmLeave()) return; const number = ++this.openNumber; this.opening = true; this.formError = ''; try { const call = await request(this, 'get', `calls/${id}`); if (number !== this.openNumber) return; this.resetCall(); this.editing = call; this.form = { ...blankCall(), ...Object.fromEntries(Object.keys(blankCall()).map(key => [key, call[key] ?? blankCall()[key]])), assigned_to_ids: this.callAssigneeIds(call), callback_at: inputDateTime(call.callback_at) }; this.baseline = JSON.stringify(this.form); this.needsFollowup = call.status !== 'closed' && !!call.callback_at; if (this.hasJourneyDetails) this.loadJourneyCities(); if (call.customer_id) this.loadHistory({ customer_id: call.customer_id }); else this.loadPhoneHistory(); } catch (error) { if (number === this.openNumber) this.formError = error.message; } finally { this.opening = false; } },
+        async openCall(id) {
+            if (!await this.confirmLeave()) return;
+            const number = ++this.openNumber;
+            this.opening = true;
+            this.formError = '';
+            try {
+                const call = await request(this, 'get', `calls/${id}`);
+                if (number !== this.openNumber) return;
+                this.resetCall();
+                this.editing = call;
+                const defaults = { ...blankCall(), call_direction: null };
+                this.form = Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [key, call[key] ?? fallback]));
+                this.form.assigned_to_ids = this.callAssigneeIds(call);
+                this.form.callback_at = inputDateTime(call.callback_at);
+                this.baseline = JSON.stringify(this.form);
+                this.needsFollowup = call.status !== 'closed' && !!call.callback_at;
+                if (this.hasJourneyDetails) this.loadJourneyCities();
+                if (call.customer_id) this.loadHistory({ customer_id: call.customer_id });
+                else this.loadPhoneHistory();
+            } catch (error) {
+                if (number === this.openNumber) this.formError = error.message;
+            } finally {
+                this.opening = false;
+            }
+        },
         async saveCall(outcome) {
             if (!this.editable || this.saving) return;
             if ((this.form.category === 'C' || this.isSeatChange) && outcome === 'finish') outcome = 'record';
@@ -181,7 +221,10 @@ export default {
             payload.proposed_refund_amount = this.form.category === 'RF' && this.form.proposed_refund_amount !== '' ? this.form.proposed_refund_amount : null;
             payload.proposed_travel_date = this.form.category === 'RS' ? this.form.proposed_travel_date || null : null;
             payload.proposed_bus_time = this.form.category === 'RS' ? this.form.proposed_bus_time || null : null;
-            if (this.editing) delete payload.call_date;
+            if (this.editing) {
+                delete payload.call_date;
+                if (payload.call_direction === (this.editing.call_direction ?? null)) delete payload.call_direction;
+            }
             if (!this.options.permissions.manage_callbacks && outcome === 'record') delete payload.callback_at;
             delete payload.seat_count;
             this.saving = true; this.savingOutcome = outcome;

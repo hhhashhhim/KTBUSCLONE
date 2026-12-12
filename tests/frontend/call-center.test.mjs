@@ -152,6 +152,66 @@ const complaintsScript = complaintsSource.match(/<script>([\s\S]*?)<\/script>/)[
     .replace("'./callCenter'", JSON.stringify(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`));
 const { default: complaints } = await import(`data:text/javascript;base64,${Buffer.from(complaintsScript).toString('base64')}`);
 
+const callLogSource = await readFile(new URL('../../resources/js/pages/callCenter/CallLog.vue', import.meta.url), 'utf8');
+const asModule = script => `data:text/javascript;base64,${Buffer.from(script).toString('base64')}`;
+const callLogScript = callLogSource.match(/<script>([\s\S]*?)<\/script>/)[1]
+    .replace("'./callCenter'", JSON.stringify(asModule(source)))
+    .replace("'./callCenterSelect2'", JSON.stringify(asModule(select2Source)))
+    .replace(/'\.\/(?:PassengerLookup|QuickAnswers)\.vue'/g, JSON.stringify(asModule('export default {}')));
+const { default: callLog } = await import(asModule(callLogScript));
+
+function callLogVm(callApi) {
+    const options = { current_user: { id: 1 }, permissions: { create: true, update: true, view_calls: true, follow_up: true } };
+    const vm = { ...callLog.data.call({ options }), options, callApi, $nextTick() {} };
+    for (const [name, method] of Object.entries(callLog.methods)) vm[name] = method.bind(vm);
+    for (const [name, getter] of Object.entries(callLog.computed)) Object.defineProperty(vm, name, { get: getter.bind(vm) });
+    vm.confirmLeave = () => true;
+    vm.fetchCalls = async () => {};
+    return vm;
+}
+
+test('every new call starts Incoming, including after an Outgoing save, New call and Follow up', async () => {
+    const writes = [];
+    const vm = callLogVm(async (method, endpoint, payload) => {
+        writes.push({ method, payload });
+        return { status: 201, data: { status: true, data: { ...payload, id: 7, reference: 'CC-7' } } };
+    });
+    assert.equal(vm.form.call_direction, 'incoming');
+    Object.assign(vm.form, { shift: 1, inquiry_topic: 'fare', call_direction: 'outgoing' });
+    await vm.saveCall('finish');
+    assert.equal(writes[0].method, 'post');
+    assert.equal(writes[0].payload.call_direction, 'outgoing');
+    assert.equal(vm.form.call_direction, 'incoming');
+
+    vm.form.call_direction = 'outgoing';
+    await vm.newCall();
+    assert.equal(vm.form.call_direction, 'incoming');
+    await vm.startFollowup({ id: 7, category: 'GI', call_direction: 'outgoing' });
+    assert.equal(vm.form.parent_call_id, 7);
+    assert.equal(vm.form.call_direction, 'incoming');
+});
+
+test('opening a call restores its direction and editing a legacy note preserves the unknown direction', async () => {
+    const saved = { id: 7, category: 'GI', shift: 1, inquiry_topic: 'fare', call_direction: 'outgoing' };
+    const updates = [];
+    const vm = callLogVm(async (method, endpoint, payload) => {
+        if (method === 'patch') updates.push(payload);
+        return { status: 200, data: { status: true, data: { ...saved, ...payload } } };
+    });
+    await vm.openCall(saved.id);
+    assert.equal(vm.form.call_direction, 'outgoing');
+    vm.form.call_direction = 'incoming';
+    await vm.saveCall('finish');
+    assert.equal(updates[0].call_direction, 'incoming');
+
+    saved.call_direction = null;
+    await vm.openCall(saved.id);
+    assert.equal(vm.form.call_direction, null);
+    vm.form.remarks = 'Additional details.';
+    await vm.saveCall('finish');
+    assert.equal('call_direction' in updates[1], false);
+});
+
 function complaintVm(callApi, permissions = { update_complaints: true, close_complaints: true }) {
     const vm = { ...complaints.data(), options: { permissions }, callApi };
     for (const [name, method] of Object.entries(complaints.methods)) vm[name] = method.bind(vm);

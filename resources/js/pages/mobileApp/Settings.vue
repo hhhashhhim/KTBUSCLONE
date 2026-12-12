@@ -3,6 +3,7 @@
         <div class="ma-panel-head"><div><h2>App Settings</h2><p class="ma-muted">Release requirements, maintenance, support contacts, and supported app features.</p></div><span v-if="!options.permissions.settings_update" class="ma-badge">View only</span></div>
         <div class="ma-panel-body">
             <ReleaseSettings v-for="platform in ['android', 'ios']" :key="platform" ref="releases" :platform="platform" :editable="options.permissions.settings_update" />
+            <SocialSettings ref="socials" :editable="options.permissions.settings_update" />
         </div>
         <div v-if="loading" class="ma-empty" role="status">Loading app settings…</div>
         <div v-else class="ma-panel-body">
@@ -21,10 +22,11 @@
 <script>
 import AppControls from './AppControls.vue';
 import ReleaseSettings from './ReleaseSettings.vue';
+import SocialSettings from './SocialSettings.vue';
 import { request, label } from './mobileApp';
 const editable = ['maintenance_mode', 'maintenance_message', 'support_phone', 'support_whatsapp', 'support_email'];
 export default {
-    components:{AppControls, ReleaseSettings},props:{options:Object},data:()=>({settings:null,revision:'',baseline:'',reason:'',loading:false,saving:false,error:'',notice:'',sequence:0,serverNotices:[]}),
+    components:{AppControls, ReleaseSettings, SocialSettings},props:{options:Object},data:()=>({settings:null,revision:'',baseline:'',reason:'',loading:false,saving:false,error:'',notice:'',sequence:0,serverNotices:[]}),
     computed:{dirty(){return !!this.settings && JSON.stringify(this.payload())!==this.baseline;}},mounted(){this.load();},beforeUnmount(){this.sequence++;},
     methods: {
         label,
@@ -35,10 +37,10 @@ export default {
             };
         },
         confirmLeave() {
-            const releases = this.$refs?.releases || [];
-            if (this.saving || releases.some(form => form.saving)) return false;
+            const forms = [...(this.$refs?.releases || []), this.$refs?.socials].filter(Boolean);
+            if (this.saving || forms.some(form => form.saving)) return false;
             if (this.$refs?.appControls && !this.$refs.appControls.confirmLeave()) return false;
-            return !(this.dirty || releases.some(form => form.dirty)) || window.confirm('Leave without saving your app settings?');
+            return !(this.dirty || forms.some(form => form.dirty)) || window.confirm('Leave without saving your app settings?');
         },
         async reload() {
             if (this.dirty && !window.confirm('Reload settings and discard your unsaved edits?')) return;
