@@ -35,6 +35,7 @@ existing mobile backend owns these schemas:
 - `mobile_payments`, including its `environment` migration
 - `mobile_app_configs`
 - `mobile_app_release_policies` for platform-specific releases (mobile-backend migration `2026_12_10_000001_create_mobile_app_release_policies_table`)
+- `mobile_app_social_links` for Socials (mobile-backend migration `2026_12_10_000002_create_mobile_app_social_links_table` on the shared database)
 - `mobile_fleet_media`
 - `personal_access_tokens` for passenger-session management
 
@@ -203,6 +204,7 @@ stale state or unsafe cancellation `409`, and missing schema `503`.
 | PUT | `/users/{id}/status` | `{status, expected_status, reason}`; active/blocked, with stale-state protection. |
 | POST | `/users/{id}/revoke-sessions` | `{reason}`; deletes only that passenger's tokens. |
 | GET | `/bookings` | Paginated mobile invoice projection. |
+| POST | `/bookings/search` | Search the same bookings using filters in the request body. |
 | GET | `/bookings/{id}` | Invoice details, seat history, and authorized payment details. |
 | POST | `/bookings/{id}/remove-seats` | `{ticket_ids:[], refund_percentage, reason}`. |
 | GET | `/payments` | Paginated safe payment fields; no checkout secrets. |
@@ -210,9 +212,21 @@ stale state or unsafe cancellation `409`, and missing schema `503`.
 | GET | `/reports/export` | CSV with the same filters and a separate export privilege. |
 | GET/PUT | `/settings` | Read settings/revision; write `{settings, revision, reason}`. |
 | GET/PUT | `/settings/releases/{platform}` | Use `android` or `ios`. GET returns `{platform, policy, inherited, revision}` in `data`. PUT accepts `{policy, revision, reason}` and returns the saved state. |
+| GET/PUT | `/settings/socials` | GET returns `{links, revision}` in `data`. PUT accepts `{links, revision, reason}` and returns the saved links. |
 | GET/POST | `/content` | Paginated fleet media; create supported media fields plus `reason`. |
 | PUT/DELETE | `/content/{id}` | Update/archive media with `revision` and `reason`. |
 | GET | `/activity` | Paginated, scoped module audit records. |
+
+Under **Mobile App → App Settings → Socials**, each company configures
+`facebook`, `instagram`, `youtube`, `tiktok`, `app_store` (iOS) and
+`google_play` (Android). Each key in `links` has `enabled` and `url` fields.
+Send all six on save. Social networks accept a username, @handle or platform
+URL. Store destinations accept an App Store ID, Android package name or the
+corresponding store listing URL. Successful saves return canonical HTTPS links.
+A disabled link can keep its destination for later. A blank destination is
+allowed only while hidden. The portal uses the existing settings permissions,
+company scope, audited reason and revision checks. Field errors return 422,
+stale writes return 409, and a missing Socials migration returns 503.
 
 List responses contain `items` and
 `pagination: {current_page,last_page,total,per_page}`. Supported common filters
@@ -417,6 +431,21 @@ route assignments or passenger accounts were changed during browser verification
 No new schema migration, passenger API or Flutter change is required for this
 permission fix. The local ERP is updated; other environments need deployment of
 the API changes and rebuilt view bundle. Nothing was committed or pushed.
+
+## Bookings & Seats filters
+
+The portal uses `POST /api/web/v1/mobile-app/bookings/search` with a JSON body so passenger search terms stay out of URLs. This read-only action reuses the booking list handler, permissions, pagination, and response. Existing `GET /bookings` clients remain supported. Deploy the API and refresh any cached ERP routes before publishing the portal assets.
+
+| Input | How the list matches |
+| --- | --- |
+| `route_id`, `terminal_id`, `status`, `environment`, `search` | Existing scoped filters, including booking reference and passenger search. |
+| `from`, `to` | Optional inclusive booking creation dates. The portal starts with today. Selecting a schedule date clears the default range. Both ranges can be applied together. |
+| `schedule_date`, `schedule_time` | Journey date (`YYYY-MM-DD`) and time in Pakistan as displayed on the invoice. `HH:MM` matches the whole minute. The API also accepts `HH:MM:SS` for an exact time. |
+| `seat_no` | A whole seat label, ignoring spaces and letter case. `12` includes `12 UP` and `12 DOWN`, and excludes `112`. Removed seats remain searchable. Reschedule history is excluded. |
+| `customer_name` | Part of the account holder's or ticket passenger's name. |
+| `cnic`, `phone` | CNIC prefix or full number (5–13 digits), phone fragment (4 or more digits), or a Pakistani mobile number in local or international format. These fields require both View app users and View passenger CNIC and contact details. |
+
+Filters combine before pagination. All customer fields must match one person. A seat filter can match the booking account or the passenger attached to that seat. The result still shows the booking account, all permitted seats, and the original invoice totals. The list never returns a CNIC. Other roles retain the existing masked contact display.
 
 ## App user CNIC and reports (20 October 2026)
 

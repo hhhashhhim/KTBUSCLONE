@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Support\MobileAppPermissions;
-use Carbon\Carbon;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
@@ -197,6 +197,88 @@ class MobileAppAdminTest extends TestCase
         $this->getJson(self::BASE . '/bookings/103')->assertNotFound();
         $this->getJson(self::BASE . '/bookings/104')->assertNotFound();
         $this->getJson(self::BASE . '/bookings?terminal_id=11')->assertForbidden();
+    }
+
+    public function test_booking_filters_match_schedule_and_exact_seats_without_changing_the_invoice(): void
+    {
+        $this->login();
+        DB::table('tickets')->where('id', 1)->update(['seat_no' => '12 UP', 'type' => 'canceled', 'deleted_at' => now()]);
+        DB::table('tickets')->where('id', 2)->update(['seat_no' => '34']);
+        DB::table('tickets')->where('id', 3)->update(['seat_no' => '112 UP']);
+        $filters = ['route_id' => 3, 'seat_no' => '12', 'schedule_date' => '2026-10-21', 'schedule_time' => '14:00'];
+        $this->postJson(self::BASE . '/bookings/search', $filters)->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.items.0.id', 100)
+            ->assertJsonPath('data.items.0.seat_numbers', ['12 UP', '34'])
+            ->assertJsonPath('data.items.0.status', 'partially_cancelled')
+            ->assertJsonPath('data.items.0.seat_count', 2)->assertJsonPath('data.items.0.total_fare', 3600);
+        $this->getJson(self::BASE . '/bookings?seat_no=12%20up&from=2026-10-20&to=2026-10-20&schedule_date=2026-10-21')
+            ->assertOk()->assertJsonPath('data.pagination.total', 1);
+        foreach (['seat_no' => '12 DOWN', 'route_id' => 4, 'schedule_time' => '14:01',
+            'schedule_date' => '2026-10-20', 'from' => '2026-10-21'] as $field => $value) {
+            $this->postJson(self::BASE . '/bookings/search', array_merge($filters, [$field => $value]))
+                ->assertOk()->assertJsonCount(0, 'data.items');
+        }
+    }
+
+    public function test_booking_customer_filters_match_one_person_and_require_the_matching_seat(): void
+    {
+        $this->login();
+        DB::table('passenger_accounts')->where('id', 1)->update(['mobile' => '923001234561']);
+        DB::table('customers')->where('id', 5)->update(['name' => 'Other Traveller', 'cnic' => '35202-1234567-5', 'contact' => '0300-1234565']);
+        DB::table('tickets')->where('id', 2)->update(['customer_id' => 5]);
+        $filters = ['customer_name' => 'travell', 'cnic' => '3520212345675', 'phone' => '+92 300 1234565', 'seat_no' => '2'];
+        $response = $this->postJson(self::BASE . '/bookings/search', $filters)->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.items.0.id', 100)
+            ->assertJsonPath('data.items.0.seat_numbers', ['1', '2']);
+        $this->assertStringNotContainsString('35202', $response->getContent());
+        foreach (['seat_no' => '1', 'phone' => '03001234561', 'customer_name' => 'Passenger', 'cnic' => '3520212345671'] as $field => $value) {
+            $this->postJson(self::BASE . '/bookings/search', array_merge($filters, [$field => $value]))
+                ->assertOk()->assertJsonCount(0, 'data.items');
+        }
+        $this->postJson(self::BASE . '/bookings/search', ['customer_name' => 'passenger 1', 'cnic' => '35202-1234567-1', 'phone' => '0300 1234561'])
+            ->assertOk()->assertJsonPath('data.items.0.id', 100);
+        $this->postJson(self::BASE . '/bookings/search', ['customer_name' => '%'])->assertOk()->assertJsonCount(0, 'data.items');
+    }
+
+    public function test_booking_search_obeys_staff_scope_and_sensitive_user_permissions(): void
+    {
+        $url = self::BASE . '/bookings/search';
+        $this->login(['mobile-app-view-bookings']);
+        $this->postJson($url, ['seat_no' => '1'])->assertForbidden();
+        foreach (['mobile-app-view-users', 'mobile-app-view-sensitive-users'] as $denied) {
+            $this->login([$denied]);
+            $this->postJson($url, ['cnic' => '3520212345671'])->assertForbidden();
+            $this->getJson(self::BASE . '/bookings?phone=03001234561')->assertForbidden();
+            $this->postJson($url, ['customer_name' => 'Passenger 1'])->assertOk()
+                ->assertJsonPath('data.items.0.passenger_mobile', '*******4561');
+        }
+        $this->login([], false, '[3]');
+        $this->postJson($url, ['terminal_id' => 11])->assertForbidden();
+        foreach (['3', '4', '5', '6'] as $seat) {
+            $this->postJson($url, ['seat_no' => $seat])->assertOk()->assertJsonCount(0, 'data.items');
+        }
+        $this->ticket(7, 100, 1, 11, 3, 2);
+        $this->ticket(8, 100, 1, 10, 3, 2);
+        DB::table('tickets')->where('id', 8)->update(['type' => 'reschedule']);
+        $this->postJson($url, ['cnic' => '3520212345672'])->assertOk()->assertJsonCount(0, 'data.items');
+        $this->postJson($url, ['seat_no' => '8'])->assertOk()->assertJsonCount(0, 'data.items');
+    }
+
+    public function test_booking_search_validates_fields_and_filters_before_pagination(): void
+    {
+        $this->login();
+        $url = self::BASE . '/bookings/search';
+        $invalid = ['seat_no' => '%', 'schedule_date' => '2026-02-30', 'schedule_time' => '25:61',
+            'customer_name' => ['invalid'], 'cnic' => 'abc', 'phone' => '----'];
+        $this->postJson($url, $invalid)->assertUnprocessable()->assertJsonValidationErrors(array_keys($invalid));
+        $this->postJson($url, ['customer_name' => 'Passenger', 'schedule_time' => '14:00', 'route_id' => 3, 'page' => 2, 'per_page' => 1])
+            ->assertOk()->assertJsonPath('data.pagination.total', 2)->assertJsonPath('data.items.0.id', 100);
+        $this->postJson($url, ['seat_no' => '2', 'search' => '101'])->assertOk()->assertJsonCount(0, 'data.items');
+        $this->postJson($url, ['from' => '', 'to' => '2026-10-20', 'schedule_time' => '14:00:00', 'seat_no' => '2'])
+            ->assertOk()->assertJsonPath('data.pagination.total', 1);
+        $this->payment(100, 'pending', ['environment' => 'sandbox']);
+        $this->postJson($url, ['seat_no' => '2', 'environment' => 'live'])->assertOk()->assertJsonCount(0, 'data.items');
+        $this->postJson($url, ['seat_no' => '2', 'environment' => 'sandbox'])->assertOk()->assertJsonPath('data.items.0.id', 100);
     }
 
     public function test_global_access_stays_company_scoped_and_masks_passenger_private_fields(): void

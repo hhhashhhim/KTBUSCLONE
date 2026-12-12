@@ -44,6 +44,11 @@ class MobileAppSettingsTest extends TestCase
             $table->boolean('is_active')->default(true); $table->timestamps(); $table->softDeletes();
         });
         // This table belongs to the mobile-backend migration on the shared database.
+        Schema::create('mobile_app_social_links', function (Blueprint $table) {
+            $table->unsignedBigInteger('company_id'); $table->string('channel', 20);
+            $table->boolean('enabled')->default(false); $table->string('url', 2048)->nullable();
+            $table->primary(['company_id', 'channel']);
+        });
         Schema::create('mobile_app_release_policies', function (Blueprint $table) {
             $table->id(); $table->unsignedBigInteger('company_id'); $table->string('platform', 7);
             $table->string('latest_version', 30); $table->string('minimum_supported_version', 30);
@@ -125,6 +130,74 @@ class MobileAppSettingsTest extends TestCase
         $this->putJson(self::BASE . '/settings', $this->settingsBody())->assertForbidden();
         $this->getJson(self::BASE . '/content')->assertOk();
         $this->postJson(self::BASE . '/content', $this->contentBody())->assertForbidden();
+    }
+
+    public function test_socials_resolve_usernames_and_store_listings_and_keep_hidden_links_for_later(): void
+    {
+        $this->login();
+        $endpoint = self::BASE . '/settings/socials';
+        DB::table('mobile_app_social_links')->insert(['company_id' => 2, 'channel' => 'facebook',
+            'enabled' => true, 'url' => 'https://www.facebook.com/other']);
+        $initial = $this->getJson($endpoint)->assertOk()->json('data');
+        $this->assertCount(6, $initial['links']);
+        foreach ($initial['links'] as $link) {
+            $this->assertSame(['enabled' => false, 'url' => null], $link);
+        }
+        $inputs = ['facebook' => ['@Example.Travel', 'https://www.facebook.com/Example.Travel'],
+            'instagram' => ['instagram.com/example.travel/', 'https://instagram.com/example.travel/'],
+            'youtube' => ['ExampleTravel', 'https://www.youtube.com/@ExampleTravel'],
+            'tiktok' => ['@example_travel', 'https://www.tiktok.com/@example_travel'],
+            'app_store' => ['https://apps.apple.com/pk/app/example/id12345?platform=iphone', 'https://apps.apple.com/pk/app/example/id12345?action=write-review'],
+            'google_play' => ['com.example.travel', 'https://play.google.com/store/apps/details?id=com.example.travel']];
+        $body = $initial + ['reason' => 'Publish passenger links'];
+        foreach ($inputs as $channel => [$input, $canonical]) {
+            $body['links'][$channel] = ['enabled' => true, 'url' => $input];
+        }
+        $saved = $this->putJson($endpoint, $body)->assertOk()->json('data');
+        foreach ($inputs as $channel => [$input, $canonical]) {
+            $this->assertSame(['enabled' => true, 'url' => $canonical], $saved['links'][$channel]);
+        }
+        $this->putJson($endpoint, $body)->assertStatus(409);
+        $saved['links']['facebook']['enabled'] = false;
+        $saved['links']['app_store']['url'] = '12345';
+        $this->putJson($endpoint, $saved + ['reason' => 'Hide Facebook for now'])->assertOk()
+            ->assertJsonPath('data.links.facebook.enabled', false)
+            ->assertJsonPath('data.links.facebook.url', $inputs['facebook'][1])
+            ->assertJsonPath('data.links.app_store.url', 'https://apps.apple.com/app/id12345?action=write-review');
+        $this->assertSame('https://www.facebook.com/other', DB::table('mobile_app_social_links')->where('company_id', 2)->value('url'));
+        $this->assertSame(0, DB::table('mobile_app_configs')->count());
+        $audit = DB::table('mobile_app_admin_audits')->where('action', 'update_social_links')->orderByDesc('id')->first();
+        $this->assertSame('Hide Facebook for now', $audit->reason);
+        $this->assertFalse(json_decode($audit->changes, true)['to']['facebook']['enabled']);
+    }
+
+    public function test_socials_validate_destinations_and_require_existing_settings_access(): void
+    {
+        $this->login();
+        $endpoint = self::BASE . '/settings/socials';
+        $body = $this->getJson($endpoint)->assertOk()->json('data') + ['reason' => 'Configure links'];
+        foreach ([
+            ['instagram', null], ['facebook', 'https://www.instagram.com/example'],
+            ['youtube', 'https://youtube.com.example.org/channel'], ['tiktok', 'javascript:example'],
+            ['instagram', 'https://user@instagram.com/example'], ['app_store', 'https://apps.apple.com/pk/'],
+            ['google_play', 'https://play.google.com/store/apps/details'],
+        ] as [$channel, $value]) {
+            $invalid = $body;
+            $invalid['links'][$channel] = ['enabled' => true, 'url' => $value];
+            $this->putJson($endpoint, $invalid)->assertUnprocessable()->assertJsonValidationErrors("links.{$channel}.url");
+        }
+        $this->assertSame(0, DB::table('mobile_app_social_links')->count());
+        $this->login(['mobile-app-manage-settings']);
+        $this->getJson($endpoint)->assertOk();
+        $this->putJson($endpoint, $body)->assertForbidden();
+        $this->login([], false);
+        $this->putJson($endpoint, $body)->assertForbidden();
+        $this->login(['mobile-app-view-settings']);
+        $this->getJson($endpoint)->assertForbidden();
+        $this->login();
+        Schema::drop('mobile_app_social_links');
+        $this->getJson($endpoint)->assertStatus(503);
+        $this->getJson(self::BASE . '/settings')->assertOk();
     }
 
     public function test_initial_configuration_identifies_defaults_and_does_not_expose_credentials_or_other_companies(): void

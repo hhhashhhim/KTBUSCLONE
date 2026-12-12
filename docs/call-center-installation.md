@@ -14,10 +14,9 @@ php artisan call-center:install --force
 php artisan route:clear
 ```
 
-The installer runs only the 13 Call Center migrations, not unrelated pending
-migrations. It is safe to rerun after successful installation. The passenger
-lookup index is added to `tickets`; schedule deployment for a quiet period on
-large databases because building that index may take time.
+The installer runs only Call Center migrations and can be rerun. On large
+databases, allow time for the passenger lookup index on `tickets` to build
+by scheduling installation for a quiet period.
 
 Existing non-Call-Center permissions are preserved. Company `admin` roles always
 receive all Call Center actions, including existing admins after installation.
@@ -36,6 +35,15 @@ records only: they do not execute refunds, change seats or modify bookings.
 
 No frontend build was run during integration. Deploy the tracked frontend assets
 with the source; use your normal local build workflow for later changes.
+
+## Call direction
+
+Deploy the API and run the Call Center installer before deploying the updated form.
+`GET /api/web/v1/call-center/options` lists the two choices in `call_directions`.
+`POST /api/web/v1/call-center/calls` accepts `incoming` or `outgoing` in
+`call_direction` and defaults to `incoming` when the field is omitted.
+`PATCH /api/web/v1/call-center/calls/{id}` preserves the saved value when the
+field is omitted. Older call records return `null` until an agent records a direction.
 
 ## Validation
 

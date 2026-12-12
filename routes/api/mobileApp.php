@@ -24,6 +24,7 @@ Route::prefix('web/v1/mobile-app')->middleware('auth:sanctum')->group(function (
     Route::put('users/{id}/status', [MobileAppAdminController::class, 'updateUserStatus'])->whereNumber('id');
     Route::post('users/{id}/revoke-sessions', [MobileAppAdminController::class, 'revokeSessions'])->whereNumber('id');
     Route::get('bookings', [MobileAppAdminController::class, 'bookings']);
+    Route::post('bookings/search', [MobileAppAdminController::class, 'bookings']);
     Route::get('bookings/{id}', [MobileAppAdminController::class, 'booking'])->whereNumber('id');
     Route::post('bookings/{id}/remove-seats', [MobileAppAdminController::class, 'removeSeats'])->whereNumber('id');
     Route::get('payments', [MobileAppAdminController::class, 'payments']);
@@ -32,6 +33,8 @@ Route::prefix('web/v1/mobile-app')->middleware('auth:sanctum')->group(function (
     Route::get('activity', [MobileAppAdminController::class, 'activity']);
     Route::get('settings', [MobileAppSettingsController::class, 'settings']);
     Route::put('settings', [MobileAppSettingsController::class, 'updateSettings']);
+    Route::get('settings/socials', [MobileAppSettingsController::class, 'socials']);
+    Route::put('settings/socials', [MobileAppSettingsController::class, 'updateSocials']);
     Route::get('settings/releases/{platform}', [MobileAppSettingsController::class, 'release'])->where('platform', 'android|ios');
     Route::put('settings/releases/{platform}', [MobileAppSettingsController::class, 'updateRelease'])->where('platform', 'android|ios');
     Route::get('content', [MobileAppSettingsController::class, 'content']);

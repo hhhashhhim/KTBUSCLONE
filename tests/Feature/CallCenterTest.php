@@ -44,6 +44,8 @@ class CallCenterTest extends TestCase
         (new \AddCallCenterParentLookupIndex)->up();
         require_once database_path('migrations/2026_11_24_000001_create_call_center_call_assignees_table.php');
         (new \CreateCallCenterCallAssigneesTable)->up();
+        require_once database_path('migrations/2026_12_10_000002_add_call_center_call_direction.php');
+        (new \AddCallCenterCallDirection)->up();
         DB::table('companies')->insert([
             ['id' => 1, 'modules' => json_encode(CallCenterPermissions::append([], true))], ['id' => 2, 'modules' => json_encode(CallCenterPermissions::append([], true))],
         ]);
@@ -530,6 +532,24 @@ class CallCenterTest extends TestCase
         $this->getJson(self::BASE . '/daily-report?date=2026-10-12')->assertJsonPath('data.ratios.booking', 0);
     }
 
+    public function test_adding_call_direction_keeps_existing_report_reviews_current(): void
+    {
+        $migration = new \AddCallCenterCallDirection();
+        $migration->down();
+        $supervisor = $this->agent(1, 1, 10, true);
+        Sanctum::actingAs($supervisor);
+        $call = $this->logCall($supervisor);
+        $date = ['date' => '2026-10-13'];
+        $this->postJson(self::BASE . '/shift-review', $date + ['shift' => 1, 'snapshot_token' => $this->snapshot(1)])->assertOk();
+        $this->postJson(self::BASE . '/daily-review', $date + ['snapshot_token' => $this->snapshot()])->assertOk();
+
+        $migration->up();
+        $this->getJson(self::BASE . '/summary?date=2026-10-13&shift=1')->assertOk()->assertJsonPath('data.reviews.0.stale', false);
+        $this->getJson(self::BASE . '/daily-report?date=2026-10-13')->assertOk()->assertJsonPath('data.review.stale', false);
+        $this->patchJson(self::BASE . '/calls/' . $call->id, ['call_direction' => 'outgoing'])->assertOk();
+        $this->getJson(self::BASE . '/daily-report?date=2026-10-13')->assertOk()->assertJsonPath('data.review.stale', true);
+    }
+
     public function test_cross_terminal_calls_are_attributed_to_recording_terminal_and_remain_visible(): void
     {
         $supervisor = $this->agent(1, 1, 10, true, true); Sanctum::actingAs($supervisor);
@@ -673,6 +693,38 @@ class CallCenterTest extends TestCase
         $this->patchJson(self::BASE . '/calls/' . $call, ['inquiry_topic' => 'fare'])->assertOk()->assertJsonPath('data.inquiry_topic', 'fare');
         $this->patchJson(self::BASE . '/calls/' . $call, ['inquiry_topic' => 'other'])->assertOk()->assertJsonPath('data.inquiry_topic', 'other');
         $this->assertDatabaseHas('call_center_calls', ['id' => $call, 'inquiry_topic' => 'other']);
+    }
+
+    public function test_call_direction_defaults_on_create_and_is_persisted_validated_and_editable(): void
+    {
+        Sanctum::actingAs($this->agent());
+        $calls = self::BASE . '/calls';
+        $payload = ['category' => 'GI', 'shift' => 1, 'inquiry_topic' => 'fare', 'outcome' => 'finish'];
+        $this->getJson(self::BASE . '/options')->assertOk()->assertJsonPath('data.call_directions', [
+            ['value' => 'incoming', 'label' => 'Incoming'], ['value' => 'outgoing', 'label' => 'Outgoing'],
+        ]);
+
+        $this->postJson($calls, $payload)->assertCreated()->assertJsonPath('data.call_direction', 'incoming');
+        $id = $this->postJson($calls, $payload + ['call_direction' => 'outgoing'])->assertCreated()
+            ->assertJsonPath('data.call_direction', 'outgoing')->json('data.id');
+        $this->getJson($calls . '/' . $id)->assertOk()->assertJsonPath('data.call_direction', 'outgoing');
+        $this->getJson($calls . '?search=CC-' . $id)->assertOk()->assertJsonPath('data.data.0.call_direction', 'outgoing');
+        $this->patchJson($calls . '/' . $id, ['remarks' => 'Fare confirmed.'])->assertOk()->assertJsonPath('data.call_direction', 'outgoing');
+
+        $this->postJson($calls, $payload + ['call_direction' => 'other'])->assertUnprocessable()->assertJsonValidationErrors('call_direction');
+        $this->patchJson($calls . '/' . $id, ['call_direction' => null])->assertUnprocessable()->assertJsonValidationErrors('call_direction');
+        $this->patchJson($calls . '/' . $id, ['call_direction' => 'incoming'])->assertOk()->assertJsonPath('data.call_direction', 'incoming');
+        $this->assertDatabaseHas('call_center_calls', ['id' => $id, 'call_direction' => 'incoming']);
+        $this->getJson($calls . '/' . $id)->assertOk()->assertJsonFragment(['call_direction' => ['from' => 'outgoing', 'to' => 'incoming']]);
+    }
+
+    public function test_legacy_call_direction_stays_unknown_until_an_agent_records_it(): void
+    {
+        $agent = $this->agent();
+        Sanctum::actingAs($agent);
+        $url = self::BASE . '/calls/' . $this->logCall($agent)->id;
+        $this->patchJson($url, ['remarks' => 'Additional details.'])->assertOk()->assertJsonPath('data.call_direction', null);
+        $this->patchJson($url, ['call_direction' => 'outgoing'])->assertOk()->assertJsonPath('data.call_direction', 'outgoing');
     }
 
     public function test_work_queues_include_overdue_work_from_earlier_days_and_keep_scope(): void

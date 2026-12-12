@@ -17,6 +17,7 @@ use Illuminate\Validation\ValidationException;
 class CallCenterController extends Controller
 {
     private const CATEGORIES = ['GI' => 'General Information', 'BK' => 'Confirmed Booking', 'C' => 'Complaint', 'FU' => 'Follow-up', 'RF' => 'Refund', 'RS' => 'Reschedule'];
+    private const DIRECTIONS = ['incoming' => 'Incoming', 'outgoing' => 'Outgoing'];
     private const RESPONSES = ['agreed' => 'Agreed', 'declined' => 'Declined', 'not_reached' => 'No answer'];
     private const STATUSES = ['new' => 'New', 'in_progress' => 'In progress', 'waiting' => 'Waiting', 'closed' => 'Closed'];
 
@@ -52,6 +53,7 @@ class CallCenterController extends Controller
             ->when(!$all, function ($q) use ($user) { $q->where('id', $user->terminal_id); })->get(['id', 'name']);
         return $this->response([
             'categories' => $this->choices(self::CATEGORIES), 'statuses' => $this->choices(self::STATUSES),
+            'call_directions' => $this->choices(self::DIRECTIONS),
             'customer_responses' => $this->choices(self::RESPONSES),
             'shifts' => [1, 2, 3], 'agents' => $agents, 'terminals' => $terminals,
             'lookup_scope' => ['all_terminals' => $all, 'all_routes' => Scope::allows($user, 'call-center-all-routes') || $user->route_ids === 'all'],
@@ -233,7 +235,7 @@ class CallCenterController extends Controller
         $this->authorizeAccess($request, 'create-calls');
         $user = $request->user();
         abort_unless($user->terminal_id && Terminal::where('company_id', $user->company_id)->where('id', $user->terminal_id)->where('hide', 0)->exists(), 422, 'Assign an active terminal to this agent first.');
-        $data = array_merge(['status' => 'new', 'seat_count' => 0], $this->validatedCall($request));
+        $data = array_merge(['status' => 'new', 'seat_count' => 0, 'call_direction' => 'incoming'], $this->validatedCall($request));
         $call = DB::transaction(function () use ($request, $data, $user) {
             $call = CallLog::create(array_merge($data, [
                 'company_id' => $user->company_id, 'terminal_id' => $user->terminal_id, 'agent_id' => $user->id,
@@ -520,6 +522,7 @@ class CallCenterController extends Controller
         $required = $existing ? 'sometimes' : 'required';
         $rules = [
             'shift' => [$required, 'integer', 'between:1,3'], 'category' => [$required, 'string', Rule::in(array_keys(self::CATEGORIES))],
+            'call_direction' => ['sometimes', 'required', 'string', Rule::in(array_keys(self::DIRECTIONS))],
             'status' => ['sometimes', 'string', Rule::in(array_keys(self::STATUSES))], 'caller_name' => 'nullable|string|max:120',
             'caller_phone' => 'nullable|string|max:25|regex:/^[0-9+()\-\s]+$/', 'customer_id' => 'nullable|integer|min:1',
             'ticket_id' => 'nullable|integer|min:1', 'seat_count' => 'sometimes|integer|min:0|max:100', 'remarks' => 'nullable|string|max:5000',
@@ -850,7 +853,14 @@ class CallCenterController extends Controller
 
     private function fingerprintFrom($calls, ?array $movements = null): string
     {
-        $payload = $calls->map(function ($call) { return $call->getAttributes(); })->all();
+        $payload = $calls->map(function ($call) {
+            $attributes = $call->getAttributes();
+            // Reviews saved before direction was recorded hashed rows without this column.
+            if ($call->call_direction === null) {
+                unset($attributes['call_direction']);
+            }
+            return $attributes;
+        })->all();
         if ($movements !== null) { $payload[] = $movements; }
         return hash('sha256', json_encode($payload));
     }

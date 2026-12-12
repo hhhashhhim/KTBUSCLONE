@@ -44,7 +44,7 @@ class CallCenterInstallTest extends TestCase
         foreach (['call_center_calls', 'call_center_audits', 'call_center_reviews', 'call_center_notifications', 'call_center_call_assignees'] as $table) {
             $this->assertTrue(Schema::hasTable($table));
         }
-        $this->assertTrue(Schema::hasColumns('call_center_calls', ['customer_response', 'resolved_by', 'inquiry_topic']));
+        $this->assertTrue(Schema::hasColumns('call_center_calls', ['customer_response', 'resolved_by', 'inquiry_topic', 'call_direction']));
         $this->assertSame(count(glob(database_path('migrations/*_call_center_*.php'))), DB::table('migrations')->count());
         $admin = json_decode(DB::table('roles')->where('id', 2)->value('permissions'), true);
         $this->assertSame($existing, array_slice($admin, 0, 2));

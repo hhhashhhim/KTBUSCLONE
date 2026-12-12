@@ -384,7 +384,24 @@ class MobileAppAdminController extends Controller
     public function bookings(Request $request)
     {
         $this->authorizeAccess($request, 'view-bookings'); $this->filters($request);
-        $page = $this->data->invoices($request)->orderByDesc('i.id')->paginate($request->input('per_page', 25));
+        if ($request->filled('cnic') || $request->filled('phone')) {
+            $this->authorizeAccess($request, 'view-users');
+            $this->authorizeAccess($request, 'view-sensitive-users');
+        }
+        $request->validate([
+            'seat_no' => ['nullable', 'string', 'max:30', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$/D'],
+            'schedule_date' => 'nullable|date_format:Y-m-d',
+            'schedule_time' => ['nullable', 'string', 'regex:/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D'],
+            'customer_name' => 'nullable|string|max:100',
+            'cnic' => ['nullable', 'string', 'max:25', 'regex:/^[0-9](?:[ -]?[0-9]){4,12}$/D'],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^\+?(?:[ ()-]*[0-9]){4,15}$/D'],
+        ], [
+            'seat_no.regex' => 'Enter a seat number or label such as 12 UP.',
+            'schedule_time.regex' => 'Enter a schedule time in 24-hour format (HH:MM).',
+            'cnic.regex' => 'Enter 5 to 13 CNIC digits, with optional spaces or hyphens.',
+            'phone.regex' => 'Enter a phone number with at least four digits.',
+        ]);
+        $page = $this->data->bookingList($request)->orderByDesc('i.id')->paginate($request->input('per_page', 25));
         return $this->response($this->data->pagination($page, $this->data->presentBookings($request, $page->getCollection())));
     }
 

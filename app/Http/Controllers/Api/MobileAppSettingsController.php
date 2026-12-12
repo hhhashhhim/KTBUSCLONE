@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\MobileAppAdminData;
 use App\Services\MobileAppControlData as Controls;
 use App\Support\MobileAppScope as Scope;
+use App\Support\MobileSocialLink;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -125,6 +126,76 @@ class MobileAppSettingsController extends Controller
     {
         $this->access($request, 'settings');
         return $this->response($this->presentSettings(DB::table('mobile_app_configs')->where('company_id', $request->user()->company_id)->first()));
+    }
+
+    private function socialLinks(int $companyId): array
+    {
+        abort_unless(Schema::hasTable('mobile_app_social_links'), 503, 'Install the mobile backend Socials migration first.');
+        $rows = DB::table('mobile_app_social_links')->where('company_id', $companyId)->get()->keyBy('channel');
+        $links = [];
+        foreach (MobileSocialLink::channels() as $channel) {
+            $row = $rows->get($channel);
+            $links[$channel] = ['enabled' => (bool) ($row->enabled ?? false), 'url' => $row->url ?? null];
+        }
+        return $links;
+    }
+
+    private function socialResponse(array $links)
+    {
+        return $this->response(['links' => $links, 'revision' => $this->data->revision($links)]);
+    }
+
+    public function socials(Request $request)
+    {
+        $this->access($request, 'settings');
+        return $this->socialResponse($this->socialLinks($request->user()->company_id));
+    }
+
+    public function updateSocials(Request $request)
+    {
+        $this->access($request, 'settings', true);
+        $this->unknownKeys($request->all(), ['links', 'revision', 'reason']);
+        $reason = $this->reason($request);
+        $channels = MobileSocialLink::channels();
+        $rules = ['links' => 'required|array:' . implode(',', $channels)];
+        foreach ($channels as $channel) {
+            $rules["links.{$channel}"] = 'required|array:enabled,url';
+            $rules["links.{$channel}.enabled"] = 'required|boolean';
+            $rules["links.{$channel}.url"] = 'present|nullable|string|max:2048';
+        }
+        $input = $request->validate($rules)['links'];
+        $links = [];
+        foreach ($channels as $channel) {
+            $enabled = (bool) $input[$channel]['enabled'];
+            $value = trim((string) $input[$channel]['url']);
+            $url = $value === '' ? null : MobileSocialLink::resolve($channel, $value);
+            if (($enabled || $value !== '') && ($url === null || strlen($url) > 2048)) {
+                $message = in_array($channel, ['app_store', 'google_play'], true)
+                    ? 'Enter an app ID or a listing URL for this store.'
+                    : 'Enter a username or profile link for this social network.';
+                throw ValidationException::withMessages(["links.{$channel}.url" => $message]);
+            }
+            $links[$channel] = ['enabled' => $enabled, 'url' => $url];
+        }
+
+        return DB::transaction(function () use ($request, $reason, $links) {
+            $this->lockCompany($request);
+            $company = $request->user()->company_id;
+            $before = $this->socialLinks($company);
+            $this->revision($request, $before);
+            $updates = [];
+            foreach ($links as $channel => $link) {
+                if ($link !== $before[$channel]) {
+                    $updates[] = ['company_id' => $company, 'channel' => $channel] + $link;
+                }
+            }
+            if ($updates) {
+                DB::table('mobile_app_social_links')->upsert($updates, ['company_id', 'channel'], ['enabled', 'url']);
+                $this->data->audit($request, 'update_social_links', 'app_config', $company, $reason,
+                    ['from' => $before, 'to' => $links]);
+            }
+            return $this->socialResponse($links);
+        });
     }
 
     private function httpsRule(): \Closure

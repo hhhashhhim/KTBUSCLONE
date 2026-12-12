@@ -145,7 +145,7 @@ class MobileAppAdminData
         return $value ? str_repeat('*', max(0, strlen($value) - 4)) . substr($value, -4) : null;
     }
 
-    public function ticketSummary(Request $request, bool $filter = true)
+    public function ticketSummary(Request $request, bool $filter = true, array $schedule = [])
     {
         // Start with mobile invoices so the company/invoice ticket index avoids scanning the entire ERP history.
         // Keep deleted invoices and tickets: cancellations and deleted passenger accounts remain reportable.
@@ -155,6 +155,14 @@ class MobileAppAdminData
                 $join->on('t.invoice_id', '=', 'ti.id')->on('t.company_id', '=', 'ti.company_id');
             });
         if ($filter) { $this->dates($request, $query, 'ti.created_at'); }
+        // A journey can include bookings made on any day. Limit invoices before totaling their seats.
+        if (!empty($schedule['schedule_date'])) {
+            $query->where('ti.schedule_date', $schedule['schedule_date']);
+        }
+        if (!empty($schedule['schedule_time'])) {
+            $time = $schedule['schedule_time'];
+            $query->where('ti.schedule_time', 'like', strlen($time) === 5 ? $time . '%' : $time);
+        }
         return $this->boundary($request, $query, 't')->where('t.type', '!=', 'reschedule')->groupBy('t.invoice_id')
             ->select('t.invoice_id')->selectRaw("COUNT(*) as seat_count,
                 SUM(CASE WHEN t.deleted_at IS NULL AND t.type IN ('booked', 'advance booking') THEN 1 ELSE 0 END) as active_seats,
@@ -165,11 +173,11 @@ class MobileAppAdminData
                 SUM(CASE WHEN t.deleted_at IS NOT NULL OR t.type = 'canceled' THEN COALESCE(t.refund_amount, 0) ELSE 0 END) as refund_amount");
     }
 
-    public function invoices(Request $request, bool $filter = true)
+    public function invoices(Request $request, bool $filter = true, array $schedule = [])
     {
         $this->requireCapability('bookings');
         $query = $this->boundary($request, DB::table('invoices as i'), 'i')
-            ->joinSub($this->ticketSummary($request, $filter), 'ts', 'ts.invoice_id', '=', 'i.id')
+            ->joinSub($this->ticketSummary($request, $filter, $schedule), 'ts', 'ts.invoice_id', '=', 'i.id')
             ->leftJoin('passenger_accounts as a', function ($join) { $join->on('a.id', '=', 'i.passenger_account_id')->on('a.company_id', '=', 'i.company_id'); })
             ->leftJoin('customers as c', function ($join) { $join->on('c.id', '=', 'a.customer_id')->on('c.company_id', '=', 'a.company_id'); })
             ->leftJoin('terminals as tm', function ($join) { $join->on('tm.id', '=', 'i.terminal_id')->on('tm.company_id', '=', 'i.company_id'); })
@@ -205,6 +213,68 @@ class MobileAppAdminData
             }
         }
         return $query;
+    }
+
+    /** Bookings & Seats filters must preserve totals, history and the other seats on an invoice. */
+    public function bookingList(Request $request)
+    {
+        $query = $this->invoices($request, true, $request->only(['schedule_date', 'schedule_time']));
+
+        $customer = $request->filled('customer_name') || $request->filled('cnic') || $request->filled('phone');
+        if (!$customer && !$request->filled('seat_no')) { return $query; }
+
+        // Require one visible ticket. Canceled seats remain searchable, reschedule history does not.
+        return $query->whereExists(function ($tickets) use ($request, $customer) {
+            $tickets->selectRaw('1')->from('tickets as ft')
+                ->whereColumn('ft.invoice_id', 'i.id')->whereColumn('ft.company_id', 'i.company_id')
+                ->where('ft.type', '!=', 'reschedule');
+            $this->boundary($request, $tickets, 'ft');
+            if ($request->filled('seat_no')) {
+                $seat = strtoupper(str_replace(' ', '', $request->seat_no));
+                $labels = [$seat];
+                if (ctype_digit($seat)) {
+                    $labels[] = $seat . 'UP';
+                    $labels[] = $seat . 'DOWN';
+                }
+                $tickets->whereIn(DB::raw("UPPER(REPLACE(ft.seat_no, ' ', ''))"), $labels);
+            }
+            if ($customer) {
+                $tickets->leftJoin('customers as tc', function ($join) {
+                    $join->on('tc.id', '=', 'ft.customer_id')->on('tc.company_id', '=', 'ft.company_id');
+                })->where(function ($people) use ($request) {
+                    // All customer fields must match the account holder or the same ticket passenger.
+                    $people->where(function ($account) use ($request) {
+                        $this->matchBookingCustomer($account, $request, 'c');
+                    })->orWhere(function ($passenger) use ($request) {
+                        $this->matchBookingCustomer($passenger, $request, 'tc');
+                    });
+                });
+            }
+        });
+    }
+
+    private function matchBookingCustomer($query, Request $request, string $alias): void
+    {
+        if ($request->filled('customer_name')) {
+            $name = strtr(mb_strtolower($request->customer_name), ['!' => '!!', '%' => '!%', '_' => '!_']);
+            $query->whereRaw("LOWER($alias.name) LIKE ? ESCAPE '!'", ['%' . $name . '%']);
+        }
+        if ($request->filled('cnic')) {
+            $digits = preg_replace('/\D/', '', $request->cnic);
+            $query->whereRaw("REPLACE(REPLACE($alias.cnic, '-', ''), ' ', '') LIKE ?", [$digits . '%']);
+        }
+        if ($request->filled('phone')) {
+            $digits = preg_replace('/\D/', '', $request->phone);
+            // Match a Pakistani mobile in local, international or bare subscriber format.
+            $number = preg_replace('/^(?:0092|92|0)(3[0-9]{9})$/D', '$1', $digits);
+            $pattern = '%' . $number . (strlen($number) === 10 && $number[0] === '3' ? '' : '%');
+            $query->where(function ($phones) use ($alias, $pattern) {
+                $columns = $alias === 'c' ? ['a.mobile', 'c.contact'] : ['tc.contact'];
+                foreach ($columns as $column) {
+                    $phones->orWhereRaw("REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($column, '+', ''), '-', ''), ' ', ''), '(', ''), ')', '') LIKE ?", [$pattern]);
+                }
+            });
+        }
     }
 
     public function presentBookings(Request $request, $rows, bool $detail = false): array
