@@ -391,15 +391,14 @@ class MobileBookingService
                 }
 
                 if ($paymentMethod !== 'counter') {
-                    $minutes = max(1, min(30, (int) config('mobile_payments.checkout_minutes', 10)));
-                    // Respect the same terminal reservation limit as reserved:cancel.
-                    if ((int) $terminal->reservation_cancel > 0) {
-                        $minutes = min($minutes, (int) $terminal->reservation_cancel);
-                    }
-                    $expires = now()->addMinutes($minutes);
                     $departure = \Carbon\Carbon::parse($payload['date'] . ' ' . $detail->departure_time);
-                    if ($departure->lte(now())) { throw new RuntimeException('This journey has already departed.', 409); }
-                    if ($departure->lt($expires)) { $expires = $departure; }
+                    $now = now();
+                    if ($departure->lte($now)) { throw new RuntimeException('This journey has already departed.', 409); }
+
+                    // As in reserved:cancel, zero or null disables the terminal timer.
+                    // Online checkout always closes by the passenger's departure.
+                    $minutes = (int) $terminal->reservation_cancel;
+                    $expires = $minutes > 0 ? $now->addMinutes($minutes)->min($departure) : $departure;
                     MobilePayment::create([
                         'public_id' => (string) Str::uuid(), 'company_id' => $account->company_id,
                         'passenger_account_id' => $account->id, 'invoice_id' => $invoice->id, 'quote_id' => $quote->id,

@@ -455,9 +455,14 @@ php artisan test --filter='MobileSchedulingRulesTest|MobileApiContractTest'
 ## Payment expiry storage
 
 `payment.expires_at` remains an ISO-8601 deadline with a timezone offset. Status
-checks and checkout updates must not move that deadline. The checkout window is
-configured by `MOBILE_CHECKOUT_MINUTES` (default 10, clamped to 1–30 minutes) and
-capped at journey departure and the ERP terminal's positive `reservation_cancel` limit.
+checks and checkout updates must not move that deadline. When an online booking
+is created, the backend uses the mobile terminal's `reservation_cancel` value in
+minutes. A setting of 120 gives two hours. Zero or null disables timed cancellation.
+In every case checkout ends by the passenger's scheduled departure. The signed
+checkout URL and the app countdown use the same stored deadline.
+
+Terminal changes apply to new bookings. Existing payments retain their saved
+deadlines. The separate ten-minute fare quote does not reserve seats.
 
 Legacy MySQL/MariaDB can assign `ON UPDATE CURRENT_TIMESTAMP` to the first
 non-null TIMESTAMP column. On affected installations, updating `checked_at`

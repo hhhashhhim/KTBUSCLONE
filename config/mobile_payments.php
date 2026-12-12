@@ -6,7 +6,6 @@ return [
     'enabled' => (bool) env('MOBILE_ONLINE_PAYMENTS_ENABLED', false),
     // Preview exposes configured methods, but prevents bookings and all gateway requests.
     'preview_only' => (bool) env('MOBILE_PAYMENT_PREVIEW_ONLY', false),
-    'checkout_minutes' => (int) env('MOBILE_CHECKOUT_MINUTES', 10),
     'jazzcash' => [
         'merchant_id' => env('MOBILE_JAZZCASH_MERCHANT_ID'),
         'password' => env('MOBILE_JAZZCASH_PASSWORD'),

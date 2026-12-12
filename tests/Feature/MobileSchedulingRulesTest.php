@@ -697,6 +697,8 @@ class MobileSchedulingRulesTest extends TestCase
         $booking = $this->postJson('/api/mobile/v1/bookings', $this->paymentInput())->assertCreated();
         $deadline = $booking->json('data.payment.expires_at');
         $this->assertSame(now()->addMinutes(10)->toIso8601String(), $deadline);
+        // Changing the terminal affects new bookings only.
+        DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => 120]);
         $url = '/api/mobile/v1/bookings/' . $booking->json('data.id') . '/payment/refresh';
         foreach ([2, 16, 16] as $seconds) {
             Carbon::setTestNow(now()->addSeconds($seconds));
@@ -889,18 +891,70 @@ class MobileSchedulingRulesTest extends TestCase
     }
 
     /** @dataProvider reservationDeadlines */
-    public function test_online_hold_respects_erp_terminal_reservation_deadline(int $terminalMinutes, int $expectedMinutes)
+    public function test_online_hold_respects_erp_terminal_reservation_deadline(?int $terminalMinutes, int $expectedMinutes)
     {
         $input = $this->paymentInput();
         DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => $terminalMinutes]);
-        $this->postJson('/api/mobile/v1/bookings', $input)->assertCreated()
-            ->assertJsonPath('data.payment.expires_at', now()->addMinutes($expectedMinutes)->toIso8601String());
+        $deadline = now()->addMinutes($expectedMinutes);
+        $booking = $this->postJson('/api/mobile/v1/bookings', $input)->assertCreated()
+            ->assertJsonPath('data.payment.expires_at', $deadline->toIso8601String());
+        parse_str(parse_url($booking->json('data.payment.checkout_url'), PHP_URL_QUERY), $query);
+        $this->assertSame($deadline->timestamp, (int) $query['expires']);
+        $this->assertDatabaseHas('mobile_payments', ['expires_at' => $deadline->toDateTimeString()]);
         $this->assertDatabaseHas('tickets', ['type' => 'advance booking']);
     }
 
     public static function reservationDeadlines(): array
     {
-        return [[0, 10], [5, 5], [20, 10]];
+        // The passenger's departure is 24 hours after the test clock starts.
+        return [
+            'short timer' => [5, 5],
+            'above the former default' => [20, 20],
+            'two hours' => [120, 120],
+            'departure before timer' => [1500, 1440],
+            'disabled timer' => [0, 1440],
+            'unset timer' => [null, 1440],
+        ];
+    }
+
+    public function test_two_hour_terminal_keeps_both_seats_until_payment_verification()
+    {
+        DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => 120]);
+        $this->postJson('/api/mobile/v1/bookings', $this->paymentInput(['1', '2']))->assertCreated();
+        $payment = \App\Models\MobilePayment::firstOrFail();
+        $payment->update(['started_at' => now()]);
+        \Illuminate\Support\Facades\Http::fakeSequence()
+            ->push(['ResponseCode' => '01', 'TransactionStatus' => 'Pending'])
+            ->push($this->paidGatewayResponse($payment));
+
+        Carbon::setTestNow(now()->addMinutes(10)->addSeconds(25));
+        $this->artisan('mobile:reconcile-payments')->assertExitCode(0);
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame(2, \App\Models\Ticket::where('type', 'advance booking')->count());
+
+        Carbon::setTestNow(now()->addSeconds(86));
+        $this->postJson('/api/mobile/v1/bookings/' . $payment->invoice_id . '/payment/refresh')
+            ->assertOk()->assertJsonPath('data.status', 'confirmed')
+            ->assertJsonPath('data.payment_status', 'paid')
+            ->assertJsonPath('data.qr_value', 'KAINAT:' . $payment->invoice_id);
+        $this->assertSame(2, \App\Models\Ticket::where('type', 'booked')->count());
+        $this->assertDatabaseCount('booking_cancels', 0);
+    }
+
+    public function test_unpaid_two_hour_hold_is_released_at_the_terminal_deadline()
+    {
+        DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => 120]);
+        $this->postJson('/api/mobile/v1/bookings', $this->paymentInput())->assertCreated();
+        Carbon::setTestNow(now()->addMinutes(119));
+        $this->artisan('mobile:reconcile-payments')->assertExitCode(0);
+        $this->assertDatabaseHas('mobile_payments', ['status' => 'pending']);
+        $this->assertDatabaseCount('booking_cancels', 0);
+
+        Carbon::setTestNow(now()->addMinute());
+        $this->artisan('mobile:reconcile-payments')->assertExitCode(0);
+        $this->assertDatabaseHas('mobile_payments', ['status' => 'expired']);
+        $this->assertSoftDeleted('tickets', ['type' => 'canceled']);
+        $this->assertDatabaseCount('booking_cancels', 1);
     }
 
     /** @dataProvider erpCancellationModes */
@@ -1153,7 +1207,7 @@ class MobileSchedulingRulesTest extends TestCase
         return [$payment, $ticket];
     }
 
-    private function paymentInput(): array
+    private function paymentInput(array $seats = ['1']): array
     {
         require_once base_path('database/migrations/2026_09_12_000008_create_mobile_payments_table.php');
         (new \CreateMobilePaymentsTable())->up();
@@ -1184,14 +1238,19 @@ class MobileSchedulingRulesTest extends TestCase
             'key1' => '1234567890123456', 'key2' => 'abcdefghijklmnop',
             'base_url' => 'https://sandbox.bankalfalah.com',
         ]);
-        $quote = $this->postJson('/api/mobile/v1/bookings/quote', $this->quoteInput())->assertOk();
+        $quote = $this->postJson('/api/mobile/v1/bookings/quote', $this->quoteInput($seats))->assertOk();
         $quote->assertJsonPath('data.payment_methods', ['counter', 'bank_alfalah']);
         return ['quote_token' => $quote->json('data.quote_token'), 'payment_method' => 'bank_alfalah'];
     }
 
     private function fakePaidPayment($payment): void
     {
-        $response = $payment->method === 'jazzcash' ? [
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response($this->paidGatewayResponse($payment))]);
+    }
+
+    private function paidGatewayResponse($payment): array
+    {
+        return $payment->method === 'jazzcash' ? [
             'pp_ResponseCode' => '000', 'pp_PaymentResponseCode' => '121', 'pp_Status' => 'Completed',
             'pp_TxnRefNo' => $payment->transaction_reference, 'pp_Amount' => (string) $payment->amount_minor,
             'pp_MerchantID' => 'test-merchant', 'pp_TxnCurrency' => 'PKR', 'pp_BillReference' => (string) $payment->invoice_id,
@@ -1201,7 +1260,6 @@ class MobileSchedulingRulesTest extends TestCase
             'TransactionAmount' => number_format($payment->amount_minor / 100, 2, '.', ''),
             'MerchantId' => '123', 'StoreId' => '000456',
         ];
-        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response($response)]);
     }
 
     public function test_search_query_count_stays_bounded_as_matching_buses_increase()
@@ -1971,7 +2029,8 @@ class MobileSchedulingRulesTest extends TestCase
         DB::table('cities')->insert([
             ['id' => 1, 'company_id' => 1, 'name' => 'Origin'], ['id' => 2, 'company_id' => 1, 'name' => 'Destination'],
         ]);
-        DB::table('terminals')->insert(['id' => 10, 'company_id' => 1, 'name' => 'Mobile', 'is_online_terminal' => 1, 'advance_booking' => 10]);
+        DB::table('terminals')->insert(['id' => 10, 'company_id' => 1, 'name' => 'Mobile',
+            'is_online_terminal' => 1, 'advance_booking' => 10, 'reservation_cancel' => 10]);
         DB::table('users')->insert(['id' => 20, 'company_id' => 1, 'check_booking_minutes' => 0]);
         DB::table('routes')->insert(['id' => 30, 'company_id' => 1, 'name' => 'Test route', 'online_seats' => 3]);
         DB::table('routes_fares')->insert(['route_id' => 30, 'company_id' => 1, 'departure_city_id' => 1, 'destination_city_id' => 2]);

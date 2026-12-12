@@ -87,7 +87,8 @@ class MobilePaymentExpirySchemaTest extends TestCase
         $this->assertSame('datetime', $column->Type);
         $this->assertSame('NO', $column->Null);
         $this->assertNull($column->Default);
-        $this->assertSame('', $column->Extra);
+        // SHOW COLUMNS reports no automatic behavior as '' on MariaDB and 'NULL' on MySQL 9.
+        $this->assertContains($column->Extra, ['', 'NULL']);
         $this->assertNotEmpty(DB::select("SHOW INDEX FROM `mobile_payments` WHERE Column_name = 'expires_at'"));
         $this->insertPayment(2, $deadline);
         foreach (['checked_at', 'started_at', 'updated_at'] as $field) {
