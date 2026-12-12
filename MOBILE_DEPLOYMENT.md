@@ -1203,6 +1203,18 @@ unconfirmed and its mandatory requirement remains deferred.
 
 ## Mobile online booking loyalty earning — 8 November 2026 (local implementation)
 
+**Rollout guard — 23 November 2026:** New earning now defaults off through
+`MOBILE_LOYALTY_EARNING_ENABLED=false`. Keep it disabled until the ledger migration
+is installed and every actual ERP cancellation runtime supports the mobile award
+ledger, original-card adjustments, and reschedule history. A newer cancellation
+file in the mobile API checkout does not update a separate ERP deployment.
+Deploying the mobile API with this switch off preserves payment confirmation and
+wallet redemption without new earning or a settlement dependency on the ledger.
+Existing award reversals remain active regardless of the switch. Clear/rebuild
+the mobile config cache and restart relevant long-running workers after changes.
+The wallet flag and online-checkout flag do not disable earning on settlement;
+payment preview also blocks verification and is not a loyalty-only substitute.
+
 Repository: `hhhashhhim/KTBUSCLONE`, existing `mobile-backend` worktree at
 `/Users/malik/Desktop/Codes/KTBUSCLONE-mobile-backend`. Existing uncommitted work
 was preserved. This change has not been deployed, committed, or pushed.
@@ -1249,10 +1261,11 @@ disposable databases, and fake gateways. The existing PHP 8.4 dependency
 deprecation remains. No live payment, booking, or loyalty balance was changed.
 
 Deployment remains pending: install the new additive ledger migration first,
-then deploy the earning service and payment/cancellation hooks together and
-restart the relevant long-running workers. The app uses its existing wallet
-endpoint; no Flutter release is needed. Payment confirmation fails closed with
-503 if the ledger migration is missing, leaving the reservation/payment pending
+then deploy the earning service and compatible payment/cancellation hooks to all
+actual runtimes and restart the relevant long-running workers before opting in
+to earning. The app uses its existing wallet endpoint; no Flutter release is
+needed. With earning enabled, payment confirmation fails closed with 503 if the
+ledger migration is missing, leaving the reservation/payment pending
 for retry within its existing deadline. Do not remove the ledger or reversal
 handling while awarded tickets remain; migration rollback refuses to drop a
 nonempty ledger because card balances have already been affected.
@@ -1282,6 +1295,53 @@ Deploy the additive loyalty ledger migration and payment/cancellation hooks
 together as described above before enabling the new earning behavior. Git pushes
 alone do not deploy the API, apply migrations, publish an app-store build, or
 change the minimum-supported app version.
+
+## Guarded mobile backend deployment — 23 November 2026
+
+The authorized mobile-only rollout installed the reviewed `55583d40` source plus
+its tested default-off loyalty guard. The separate ERP checkout and the `api` and
+`mix` branches were not modified. Existing deployed overlays were compared before
+replacement; the only custom runtime difference was the payment service without
+the new earning call, which matched the reviewed pre-earning implementation.
+
+All **23 scoped file hashes** matched the guarded release after installation;
+**12 files changed**. The new `2026_11_08_000001_create_mobile_loyalty_awards_table`
+migration was applied explicitly, and its 16 columns and four indexes were
+verified. No other migration was executed by this rollout. Source and rollback
+receipts are in the private staging/backup directories recorded by the deployment
+script; confirm the exact backup directory from its successful receipt before
+using it for recovery.
+
+The mobile server remains on branch `mobile-backend` with Git HEAD
+`8abbda840b4e4b171a0c8eeccb20b25e6b9fe584`; the reviewed source is deployed as a
+scoped working-tree overlay to preserve existing server changes. No merge,
+checkout, reset, commit, push, or Git-reference change was performed. Private
+staging: `/home/wwwkaina/private-release-staging/backend-20261123-hf9tcyt6`.
+The installer SHA-256 is
+`bf3dab69e97127d707746b9bb4db799d2add7d7b8c828bb46d35cb9298047690`.
+
+New automatic online-payment loyalty earning remains **disabled**. The actual ERP
+cancellation runtime does not yet support the new award ledger, so enabling
+credits would require a separate coordinated ERP change. Existing payment
+confirmation and wallet redemption remain available. The ledger is installed
+but this rollout creates no new awards or historical backfill.
+
+The preflight verified company 1, a non-authoritative PSR-4 autoloader, disabled
+earning in both effective configuration and environment, inline mobile background
+processing, the mobile-only scheduler, and maintenance disabled. Before/after
+checks confirmed identical environment-file bytes, cached-configuration bytes,
+effective configuration apart from the new default-off key, and company app
+settings. Cron, workers, maintenance mode, public version policy and store release
+state were not changed by this backend deployment.
+
+Validation: the guarded backend's isolated Composer-locked suite had **462 passed
+and 3 optional MySQL cases skipped**, with **3,027 assertions**. The focused suite
+passed **303 tests / 2,173 assertions**. PHP syntax, patch checks and guarded
+installer success/failure simulations passed. The Flutter launch audit separately
+passed **280 tests**. No live test booking, payment, cancellation or loyalty credit
+was created by this deployment; the owner separately confirmed real-device
+booking, payment, ticket and recovery testing. Enabling automatic earning still
+requires the separate ERP reversal rollout.
 
 ## Deploying independent Android and iOS release policies
 

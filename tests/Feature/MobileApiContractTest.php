@@ -58,6 +58,35 @@ class MobileApiContractTest extends TestCase
         ]);
     }
 
+    public function test_social_links_publish_only_enabled_company_destinations_for_the_requesting_platform()
+    {
+        $endpoint = '/api/mobile/v1/app/config';
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('data.social_links', []);
+        require_once database_path('migrations/2026_12_10_000002_create_mobile_app_social_links_table.php');
+        (new \CreateMobileAppSocialLinksTable())->up();
+        $instagram = 'https://www.instagram.com/example';
+        $apple = 'https://apps.apple.com/app/id123456789?action=write-review';
+        $play = 'https://play.google.com/store/apps/details?id=com.example.app';
+        foreach ([
+            [1, 'app_store', true, $apple], [1, 'google_play', true, $play],
+            [1, 'instagram', true, $instagram], [1, 'facebook', false, 'https://www.facebook.com/hidden'],
+            [1, 'youtube', true, null], [1, 'tiktok', true, 'invalid'],
+            [1, 'unknown', true, 'https://example.org'], [2, 'instagram', true, 'https://www.instagram.com/other'],
+        ] as [$company, $channel, $enabled, $url]) {
+            DB::table('mobile_app_social_links')->insert(['company_id' => $company, 'channel' => $channel, 'enabled' => $enabled, 'url' => $url]);
+        }
+        $social = ['channel' => 'instagram', 'url' => $instagram];
+        $android = [$social, ['channel' => 'google_play', 'url' => $play]];
+        foreach (['', '?platform=android'] as $query) {
+            $this->getJson($endpoint . $query)->assertOk()->assertJsonPath('data.social_links', $android);
+        }
+        $this->getJson($endpoint . '?platform=ios&company_id=2')->assertOk()
+            ->assertJsonPath('data.social_links', [$social, ['channel' => 'app_store', 'url' => $apple]]);
+        $this->getJson($endpoint . '?platform[]=ios')->assertOk()->assertJsonPath('data.social_links', [$social]);
+        DB::table('mobile_app_social_links')->where('company_id', 1)->update(['enabled' => false]);
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('data.social_links', []);
+    }
+
     public function test_android_minimum_applies_to_legacy_and_explicit_android_without_an_ios_store_link()
     {
         require_once database_path('migrations/2026_07_18_000002_create_mobile_app_configs_table.php');

@@ -12,7 +12,6 @@ use App\Models\MobileBookingQuote;
 use App\Models\MobilePayment;
 use App\Models\PassengerAccount;
 use App\Models\Schedule\ScheduleDetail;
-use App\Models\Terminal;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -236,13 +235,6 @@ class MobileBookingService
                 if (!$detail) {
                     throw new RuntimeException('The selected schedule is no longer available.', 409);
                 }
-                $terminal = Terminal::query()
-                    ->whereKey($this->travel->terminalId())
-                    ->where('company_id', $this->travel->companyId())
-                    ->first();
-                if (!$terminal) {
-                    throw new RuntimeException('The mobile booking terminal is not configured.', 503);
-                }
                 $wallet = (array) ($payload['wallet'] ?? []);
                 $walletPoints = (int) ($wallet['points'] ?? 0);
                 $walletDeduction = (float) ($wallet['deduction'] ?? 0);
@@ -265,6 +257,13 @@ class MobileBookingService
                         throw new RuntimeException('Your loyalty wallet changed. Request a new quote.', 409);
                     }
                 }
+                // Recheck after any lock waits, before creating an invoice or reserving seats.
+                $terminal = MobileSchedulePolicy::onlineTerminal($this->travel->companyId(), $this->travel->terminalId());
+                $expires = MobileSchedulePolicy::reservationDeadline($detail, $terminal);
+                if ($expires === null) {
+                    throw new RuntimeException('The selected schedule is not available.', 404);
+                }
+
                 $invoice = Invoice::create([
                     'schedule_id' => $detail->schedule_id,
                     'route_id' => optional($detail->schedule)->route_id,
@@ -391,14 +390,6 @@ class MobileBookingService
                 }
 
                 if ($paymentMethod !== 'counter') {
-                    $departure = \Carbon\Carbon::parse($payload['date'] . ' ' . $detail->departure_time);
-                    $now = now();
-                    if ($departure->lte($now)) { throw new RuntimeException('This journey has already departed.', 409); }
-
-                    // As in reserved:cancel, zero or null disables the terminal timer.
-                    // Online checkout always closes by the passenger's departure.
-                    $minutes = (int) $terminal->reservation_cancel;
-                    $expires = $minutes > 0 ? $now->addMinutes($minutes)->min($departure) : $departure;
                     MobilePayment::create([
                         'public_id' => (string) Str::uuid(), 'company_id' => $account->company_id,
                         'passenger_account_id' => $account->id, 'invoice_id' => $invoice->id, 'quote_id' => $quote->id,

@@ -148,7 +148,8 @@ class MobilePaymentService
         foreach ($tickets as $ticket) {
             BookingCancel::create(['company_id' => $payment->company_id, 'ticket_id' => $ticket->id,
                 'percentage' => 0, 'reason' => 'Mobile payment reservation expired', 'type' => $ticket->type,
-                'added_by' => config('mobile.booking_user_id')]);
+                // Match reserved:cancel so All Booking shows Auto. The payment audit retains the service user.
+                'added_by' => 0]);
             $ticket->update(['type' => 'canceled', 'points_usage' => 0, 'updated_by' => config('mobile.booking_user_id')]);
             TicketIsPartial::where('ticket_id', $ticket->id)->delete();
             $ticket->delete();

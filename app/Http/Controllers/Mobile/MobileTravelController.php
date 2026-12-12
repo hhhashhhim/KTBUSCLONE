@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mobile;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Mobile\Concerns\RespondsWithMobileApi;
 use App\Http\Resources\Mobile\ScheduleResource;
+use App\Services\Mobile\MobileScheduleCandidates;
 use App\Services\Mobile\MobileTravelService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -17,7 +18,10 @@ class MobileTravelController extends Controller
     public function cities(MobileTravelService $travel)
     {
         try {
-            return $this->success($travel->cities(), 'Cities retrieved.');
+            $cities = request()->query('include_destinations') === '1'
+                ? $travel->citiesWithDestinations() : $travel->cities();
+
+            return $this->success($cities, 'Cities retrieved.');
         } catch (RuntimeException $exception) {
             return $this->failure($exception->getMessage(), [], $exception->getCode() ?: 422);
         }
@@ -38,6 +42,18 @@ class MobileTravelController extends Controller
 
     public function schedules(Request $request, MobileTravelService $travel)
     {
+        if ($request->query('prepare_date') === '1') {
+            $validator = Validator::make($request->all(), ['date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today']]);
+            if ($validator->fails()) {
+                return $this->failure('The request is invalid.', $validator->errors()->toArray(), 422);
+            }
+            try {
+                app(MobileScheduleCandidates::class)->forDay($travel->companyId(), $request->input('date'));
+            } catch (RuntimeException $exception) {
+                return $this->failure($exception->getMessage(), [], $exception->getCode() ?: 422);
+            }
+            return $this->success(null, 'Schedule preparation completed.');
+        }
         $validator = Validator::make($request->all(), [
             'origin_id' => ['required', 'integer', 'different:destination_id'],
             'destination_id' => ['required', 'integer'],

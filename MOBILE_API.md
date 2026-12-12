@@ -133,6 +133,23 @@ the picker or submitting a search. Missing/unavailable server dates show retry U
 the device clock is never a fallback. These are additive fields; no migration or
 booking-rule change is required.
 
+### Social links
+
+The public `GET /api/mobile/v1/app/config?platform=ios` or `?platform=android`
+response includes an ordered `data.social_links` array. Each item has a
+`channel` and an external HTTPS `url`, for example
+`{"channel":"instagram","url":"https://www.instagram.com/example"}`.
+Channels appear in Facebook, Instagram, YouTube, TikTok, then store-review
+order. The store key is `app_store` on iOS and `google_play` on Android.
+An omitted platform selects Android. An unrecognized platform gets only social networks.
+
+The mobile server selects its configured company and publishes only enabled
+destinations. An unconfigured company or a database awaiting the migration returns
+`[]`. Existing app-config headers, authentication and error handling apply.
+Install `2026_12_10_000002_create_mobile_app_social_links_table.php` on the
+shared database, then enable destinations under **Mobile App → App Settings → Socials**
+in the ERP portal. Every link starts hidden.
+
 ## Authenticated passenger endpoints
 
 - `POST /auth/logout`
@@ -240,6 +257,12 @@ Booking quote, creation, list and detail endpoints preserve intentional business
 
 ## City dropdowns
 
+The authenticated `GET /cities?include_destinations=1` returns the same origin
+list with a `destinations` array of unique, alphabetized `{id, name}` entries
+on each origin. An empty array means that origin has no different reachable city.
+The pair list uses the same terminal and schedule visibility rules as the two
+individual lookups. Older clients can continue requesting the flat list.
+
 `GET /cities` returns only non-hidden company cities with at least one upcoming
 departure available to the mobile terminal. `GET /destinations?origin_id={id}`
 returns only cities reached by an upcoming schedule from that origin. A route fare
@@ -259,8 +282,9 @@ booking still check their existing booking-opening, fare, quota and seat rules.
 
 The request, passenger authentication, `{id, name}` entries, alphabetical order and
 response envelope are unchanged. No matches returns `data: []`. Invalid mobile
-terminal configuration returns `503`, as for schedule search. No Flutter rebuild
-or migration is required; deploy both updated mobile service PHP files together.
+terminal configuration returns `503`, as for schedule search. Deploy both mobile
+service files together. The city catalog narrows schedule segments to the booking
+window and selected origin before checking visibility, using the existing ERP schema.
 
 The lookup uses a terminal validation query plus a city query with an eligible-city
 ID subquery. The matching IDs stay inside SQL, with no per-city schedule query.
@@ -457,9 +481,9 @@ php artisan test --filter='MobileSchedulingRulesTest|MobileApiContractTest'
 `payment.expires_at` remains an ISO-8601 deadline with a timezone offset. Status
 checks and checkout updates must not move that deadline. When an online booking
 is created, the backend uses the mobile terminal's `reservation_cancel` value in
-minutes. A setting of 120 gives two hours. Zero or null disables timed cancellation.
-In every case checkout ends by the passenger's scheduled departure. The signed
-checkout URL and the app countdown use the same stored deadline.
+minutes. A setting of 120 requires more than two hours until boarding and gives
+the customer a full two-hour hold. With zero or null, checkout ends at boarding.
+The signed checkout URL and the app countdown use the same stored deadline.
 
 Terminal changes apply to new bookings. Existing payments retain their saved
 deadlines. The separate ten-minute fare quote does not reserve seats.
@@ -516,6 +540,10 @@ SQLite insert guards to reproduce the production MySQL type constraint.
 
 ## Schedule search performance
 
+Authenticated clients may call `GET /schedules?prepare_date=1&date=YYYY-MM-DD` when the destination picker opens. It accepts the same boarding date as search and returns the standard success envelope with null data. Regular searches also prepare on demand. A private 30-second file cache holds candidate segment IDs by company, boarding day and city pair. Search rechecks the live segment, visibility, fare, seats, and cancellations, and includes newly appended IDs. An existing segment moved into a different journey can take up to 30 seconds to enter its new list. Busy or unavailable caches use the live lookup. Direct seat lookup and booking use the selected ID independently.
+
+The schedule list first selects the company's segments for the requested origin, destination, and boarding date. It applies ERP visibility rules to that smaller result. The segment ID distinguishes separate departures, including overnight runs. Direct seat and booking lookups filter by the selected segment's primary key. This PHP query change uses the existing schema.
+
 `GET /schedules` keeps the same request, authentication, response fields, and ERP eligibility rules. Search now loads shared booking-window settings, fares, adjustments, terminal restrictions, and tickets in batches using `MobileSearchData`. The helper exists only within one `schedules()` call; it is not a cross-request cache. Seat lookup, quote, and booking validation still read current data independently.
 
 Ticket batches are scoped to company and exact schedule/date pairs. Cancelled and soft-deleted tickets remain excluded. The same fresh ticket collection supplies journey-overlap checks and the run-wide online quota. Search counts seats using the same eligibility loop as the full seat layout, without constructing all seat response objects. Comparisons on the ERP's DATE columns (`departure_date`, `schedule_date`) use direct comparisons so existing indexes can be used without wrapping columns in `DATE()`.
@@ -540,7 +568,9 @@ The scheduling suite creates its own disposable SQLite in-memory connection; it 
 - Hidden/deleted cities, schedules, and routes cannot be booked. Dropped runs are excluded using the company, schedule ID, and **schedule date**, including for journeys whose departure date differs from the run's first departure date.
 - A matching `terminal_visibilities.online_visibilty = 1` blocks that route's origin/destination pair online. The inverted flag and its spelling are inherited from ERP; `0` permits online visibility. Physical-counter visibility does not grant mobile access.
 - Where company-specific `route_online_terminals` assignments exist, the mobile terminal must be assigned. A route without assignments keeps the existing online API's unrestricted-terminal behavior, subject to all other rules.
-- `terminals.advance_booking` uses the same exclusive upper date as ERP: `departure_date < today + advance_booking`. A value of `1` allows today only; `null` means no upper date limit. A journey must depart strictly after the current time in `Asia/Karachi`, using the requested boarding segment's `departure_date` and `departure_time`. Departed segments, including the exact departure second, are excluded from cities, search, seat lookup, quotes and new bookings. Previously issued quotes are checked again when booking. This applies even when the ERP booking-opening window is disabled; a bus that left its starting city can still be offered from a later, upcoming boarding stop.
+- `terminals.advance_booking` sets an exclusive upper date of `today + advance_booking`. A value of `1` allows today only. A null value leaves the upper date open. The city catalog includes upcoming services within this range, using the passenger's boarding date and time in `Asia/Karachi`.
+- Mobile schedule search, seat lookup, quotes and new bookings require `boarding time > now + reservation_cancel minutes`. The API reads the mobile terminal's current setting and uses the requested segment's `departure_date` and `departure_time`, including when the bus started the previous day. At 14:00 with a 60-minute setting, 14:30 and 15:00 are hidden. Departures at 15:30 and 16:30 remain eligible. Zero or null requires only a future departure.
+- The cutoff applies even when `check_booking_minutes` is off. A prepared search or an unexpired quote cannot bypass it. Booking creation checks again under the schedule lock, including mobile reservations payable at a branch. Existing bookings retain their stored deadlines.
 - When the service user's `check_booking_minutes` is enabled and the city pair has a non-negative `booking_minutes`, sales open at departure time plus the mobile terminal's route-specific `terminal_time_differences.time_difference`, minus `booking_minutes`. This is an **opening window**, not a pre-departure closing cutoff. The boundary uses the Laravel application timezone.
 - Terminal `available_seats` and route `online_seat_choices` restrict selectable seats. Search counts use those restrictions as well as occupied seats.
 - For city pairs with `limited_seats.limited_seat = 1`, the remaining quota is the route's `online_seats` minus active online tickets for the entire run, across online terminals and city pairs. Cancelled/deleted tickets do not consume it. `maximum_selectable_seats` is capped by that remaining quota and may be `0`; exhausted seats are `unavailable`. Quote and booking requests cannot exceed the current limit.
@@ -567,8 +597,19 @@ Regression coverage: `tests/Feature/MobileSchedulingRulesTest.php` exercises rea
 
 ## Mobile loyalty earning
 
+New online earning is opt-in through `MOBILE_LOYALTY_EARNING_ENABLED` (default
+`false`). Disabled earning leaves payment confirmation and wallet redemption
+unchanged, requires no award ledger for settlement, and creates no new credits.
+Existing awards remain reversible even while earning is disabled.
+
+Before enabling it, install the ledger migration and verify that every actual ERP
+runtime handling staff cancellations uses the compatible ledger-aware cancellation
+service, including rescheduled tickets. Updating the mobile API checkout alone
+does not update a separate ERP runtime. Keep earning disabled while those runtimes
+remain unchanged. The wallet switch controls redemption, not earning.
+
 Online mobile bookings earn points when authenticated payment verification confirms
-their tickets. The credit is part of the same database transaction as ticket
+their tickets and earning is enabled. The credit is part of the same database transaction as ticket
 issuance and payment settlement. Quotes, unpaid reservations, expired payments,
 and payments requiring head-office review do not earn points. Repeated payment
 refreshes/callbacks/reconciliation cannot award the same booking twice.
@@ -608,8 +649,9 @@ flow using its customer/CNIC and category rules. They receive no additional
 mobile credit at reservation time. Previously settled online payments are not
 backfilled automatically.
 
-Install `2026_11_08_000001_create_mobile_loyalty_awards_table.php` before deploying
-the earning service and payment/cancellation hooks. No new endpoint, response
+Install `2026_11_08_000001_create_mobile_loyalty_awards_table.php` and deploy the
+compatible payment/cancellation hooks to their actual runtimes before enabling
+`MOBILE_LOYALTY_EARNING_ENABLED`. No new endpoint, response
 field, Flutter build, or card-category setting is required. Existing wallet reads
 return the updated balance after confirmation.
 

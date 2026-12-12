@@ -35,7 +35,10 @@ class MobileAppController extends Controller
         // One server-clock snapshot keeps the timestamp and calendar day consistent.
         $serverNow = now(config('app.timezone'));
 
-        return $this->success($this->releaseSettings($companyId, $row, $request->query()) + [
+        // Passenger builds distributed before platform reporting were Android-only.
+        $query = $request->query();
+        $platform = array_key_exists('platform', $query) ? $query['platform'] : 'android';
+        return $this->success($this->releaseSettings($companyId, $row, $platform) + [
             'server_time' => $serverNow->toIso8601String(),
             'server_date' => $serverNow->toDateString(),
             'timezone' => config('app.timezone'),
@@ -44,13 +47,38 @@ class MobileAppController extends Controller
             'support_phone' => optional($row)->support_phone ?: config('mobile.support_phone'),
             'support_whatsapp' => optional($row)->support_whatsapp ?: config('mobile.support_whatsapp'),
             'support_email' => optional($row)->support_email ?: config('mobile.support_email'),
+            'social_links' => $this->socialLinks($companyId, $platform),
             'payment_environment' => config('mobile_payments.environment'),
             'payment_preview' => (bool) config('mobile_payments.preview_only'),
             'features' => $features,
         ], 'App configuration retrieved.')->header('Cache-Control', 'no-store, private');
     }
 
-    private function releaseSettings(int $companyId, ?MobileAppConfig $row, array $query): array
+    private function socialLinks(int $companyId, $platform): array
+    {
+        if ($companyId <= 0 || !Schema::hasTable('mobile_app_social_links')) {
+            return [];
+        }
+
+        $channels = ['facebook', 'instagram', 'youtube', 'tiktok'];
+        if ($platform === 'android' || $platform === 'ios') {
+            $channels[] = $platform === 'ios' ? 'app_store' : 'google_play';
+        }
+        $urls = DB::table('mobile_app_social_links')->where('company_id', $companyId)
+            ->where('enabled', true)->whereIn('channel', $channels)->pluck('url', 'channel');
+        $links = [];
+        foreach ($channels as $channel) {
+            $url = $urls->get($channel);
+            if (is_string($url) && filter_var($url, FILTER_VALIDATE_URL)
+                && parse_url($url, PHP_URL_SCHEME) === 'https' && parse_url($url, PHP_URL_HOST)
+                && parse_url($url, PHP_URL_USER) === null && strpos($url, '\\') === false) {
+                $links[] = ['channel' => $channel, 'url' => $url];
+            }
+        }
+        return $links;
+    }
+
+    private function releaseSettings(int $companyId, ?MobileAppConfig $row, $platform): array
     {
         $settings = [
             'latest_version' => optional($row)->latest_version ?: config('mobile.latest_version'),
@@ -59,8 +87,6 @@ class MobileAppController extends Controller
             'android_store_url' => optional($row)->android_store_url ?: config('mobile.android_store_url'),
             'ios_store_url' => optional($row)->ios_store_url ?: config('mobile.ios_store_url'),
         ];
-        // Passenger builds distributed before platform reporting were Android-only.
-        $platform = array_key_exists('platform', $query) ? $query['platform'] : 'android';
         if (!in_array($platform, ['android', 'ios'], true)) {
             return $settings;
         }

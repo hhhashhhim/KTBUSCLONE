@@ -8,7 +8,6 @@ use App\Models\FareTable;
 use App\Models\LimitedSeat;
 use App\Models\Schedule\ScheduleDetail;
 use App\Models\Surcharge\Surcharge;
-use App\Models\Terminal;
 use App\Models\Terminal\TerminalTimeDifference;
 use App\Models\Terminal\TerminalVisibility;
 use App\Models\TerminalDiscount;
@@ -35,6 +34,7 @@ class MobileSearchData
 
     public function __construct(Collection $details, int $companyId, int $terminalId, int $originId, int $destinationId)
     {
+        $this->terminal = MobileSchedulePolicy::onlineTerminal($companyId, $terminalId);
         $this->user = User::query()->whereKey((int) config('mobile.booking_user_id'))
             ->where('company_id', $companyId)->where('hide', 0)->first();
         $this->visibilities = collect();
@@ -53,7 +53,6 @@ class MobileSearchData
     public function loadAvailability(Collection $details, int $companyId, int $terminalId, int $originId, int $destinationId, string $date): void
     {
         $routeIds = $details->pluck('schedule.route_id')->unique();
-        $this->terminal = Terminal::find($terminalId);
         $this->limitedRoutes = LimitedSeat::query()->where('company_id', $companyId)
             ->whereIn('route_id', $routeIds)->where('departure_city_id', $originId)
             ->where('destination_city_id', $destinationId)->where('limited_seat', 1)

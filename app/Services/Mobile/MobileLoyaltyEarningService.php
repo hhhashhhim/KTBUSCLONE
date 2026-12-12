@@ -18,6 +18,11 @@ class MobileLoyaltyEarningService
     /** Called only inside verified settlement, with payment and tickets locked. */
     public function awardPayment(MobilePayment $payment, Collection $tickets): void
     {
+        // Defer new credits independently of wallet redemption and payment settlement.
+        // Existing awards must still be reversible when this switch is disabled.
+        if (!config('mobile.loyalty_earning_enabled', false)) {
+            return;
+        }
         if (DB::transactionLevel() === 0) {
             throw new \LogicException('Loyalty earning requires the payment settlement transaction.');
         }

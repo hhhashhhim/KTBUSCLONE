@@ -19,6 +19,7 @@ class MobileSchedulingRulesTest extends TestCase
         parent::setUp();
         config()->set('mobile.background_queue_connection', null);
         config()->set('mobile_payments.preview_only', false);
+        config()->set('mobile.loyalty_earning_enabled', true);
         // These are real model/service/HTTP tests against a disposable connection.
         // Never run the legacy ERP migrations against a developer's configured database.
         config()->set('database.connections.mobile_rules_testing', [
@@ -26,6 +27,7 @@ class MobileSchedulingRulesTest extends TestCase
         ]);
         config()->set('database.default', 'mobile_rules_testing');
         config()->set('cache.default', 'array');
+        config()->set('cache.stores.file', ['driver' => 'array']);
         config()->set('mobile.company_id', 1);
         config()->set('mobile.terminal_id', 10);
         config()->set('mobile.booking_user_id', 20);
@@ -48,6 +50,29 @@ class MobileSchedulingRulesTest extends TestCase
         Carbon::setTestNow();
         DB::purge('mobile_rules_testing');
         parent::tearDown();
+    }
+
+    public function test_prepared_schedule_search_rechecks_visibility_and_sees_new_departures()
+    {
+        $this->getJson('/api/mobile/v1/schedules?prepare_date=1')->assertStatus(422);
+        $this->getJson('/api/mobile/v1/schedules?prepare_date=1&date=' . $this->date)
+            ->assertOk()->assertJsonPath('data', null);
+        $this->copySearchRun(41, 51, $this->date);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(2, 'data');
+        DB::table('schedule_details')->where('id', 50)->update(['deleted_at' => now()]);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.schedule_detail_id', 51);
+    }
+
+    public function test_rescheduled_existing_detail_is_discovered_after_snapshot_expires()
+    {
+        $this->copySearchRun(41, 51, $this->date);
+        DB::table('schedule_details')->where('id', 51)->update(['departure_date' => '2026-09-15']);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(1, 'data');
+        DB::table('schedule_details')->where('id', 51)->update(['departure_date' => $this->date]);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(1, 'data');
+        Carbon::setTestNow(now()->addSeconds(31));
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(2, 'data');
     }
 
     public function test_city_catalog_only_lists_upcoming_origins_and_reachable_destinations()
@@ -77,6 +102,7 @@ class MobileSchedulingRulesTest extends TestCase
         $this->restrictJourney($restriction);
         $this->getJson('/api/mobile/v1/cities')->assertOk()->assertJsonPath('data', []);
         $this->getJson('/api/mobile/v1/destinations?origin_id=1')->assertOk()->assertJsonPath('data', []);
+        $this->getJson('/api/mobile/v1/cities?include_destinations=1')->assertOk()->assertJsonPath('data', []);
     }
 
     public static function cityCatalogRestrictions(): array
@@ -119,6 +145,11 @@ class MobileSchedulingRulesTest extends TestCase
             ->assertJsonPath('data', [['id' => 3, 'name' => 'Alpha stop']]);
         $this->getJson('/api/mobile/v1/destinations?origin_id=3')->assertOk()
             ->assertJsonPath('data', [['id' => 2, 'name' => 'Destination']]);
+        $this->getJson('/api/mobile/v1/cities?include_destinations=1')->assertOk()
+            ->assertJsonPath('data', [
+                ['id' => 3, 'name' => 'Alpha stop', 'destinations' => [['id' => 2, 'name' => 'Destination']]],
+                ['id' => 1, 'name' => 'Origin', 'destinations' => [['id' => 3, 'name' => 'Alpha stop']]],
+            ]);
         DB::table('terminal_visibilities')->update(['online_visibilty' => 0]);
         $this->getJson('/api/mobile/v1/destinations?origin_id=1')->assertOk()->assertJsonPath('data', [
             ['id' => 3, 'name' => 'Alpha stop'], ['id' => 2, 'name' => 'Destination'],
@@ -451,8 +482,79 @@ class MobileSchedulingRulesTest extends TestCase
         $this->getJson($this->seatsUrl())->assertOk();
     }
 
+    public function test_search_requires_more_than_the_terminal_reservation_window(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-13 14:00:00', 'Asia/Karachi'));
+        DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => 60]);
+        foreach (['14:30:00', '15:00:00', '15:30:00', '16:30:00'] as $index => $time) {
+            if ($index > 0) {
+                $this->copySearchRun(40 + $index, 50 + $index, $this->date);
+            }
+            DB::table('schedule_details')->where('id', 50 + $index)->update(['departure_time' => $time]);
+        }
+
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.departure_at', '2026-09-13T15:30:00')
+            ->assertJsonPath('data.1.departure_at', '2026-09-13T16:30:00');
+        $this->getJson($this->seatsUrl())->assertNotFound();
+        $this->postJson('/api/mobile/v1/bookings/quote', $this->quoteInput())->assertNotFound();
+
+        // Even a prepared search must apply the current terminal setting.
+        DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => 120]);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.schedule_detail_id', 53);
+        DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => 0]);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(4, 'data');
+    }
+
+    public function test_reservation_cutoff_uses_the_boarding_segment_across_midnight(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-12 23:30:00', 'Asia/Karachi'));
+        DB::table('terminals')->update(['reservation_cancel' => 60, 'advance_booking' => 2]);
+        DB::table('schedule_details')->update(['schedule_date' => '2026-09-12', 'departure_time' => '00:30:00']);
+        $this->copySearchRun(41, 51, '2026-09-12');
+        DB::table('schedule_details')->where('id', 51)->update(['departure_time' => '00:30:01']);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.schedule_detail_id', 51);
+        $this->getJson($this->seatsUrl())->assertNotFound();
+
+        // The advance-booking limit still starts on the current calendar day.
+        DB::table('terminals')->update(['advance_booking' => 1]);
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonPath('data', []);
+    }
+
+    public function test_reservation_cutoff_blocks_a_still_valid_payment_quote_at_the_exact_second(): void
+    {
+        DB::table('terminals')->update(['reservation_cancel' => 60]);
+        DB::table('users')->update(['check_booking_minutes' => 1]);
+        DB::table('terminal_visibilities')->update(['booking_minutes' => 120]);
+        DB::table('terminal_time_differences')->insert([
+            'company_id' => 1, 'terminal_id' => 10, 'route_id' => 30, 'time_difference' => 30,
+        ]);
+        Carbon::setTestNow(Carbon::parse('2026-09-13 10:59:59', 'Asia/Karachi'));
+        $input = $this->paymentInput();
+        Carbon::setTestNow(now()->addSecond());
+        $this->postJson('/api/mobile/v1/bookings', $input)->assertNotFound()->assertJsonPath('success', false);
+        $this->assertDatabaseHas('mobile_booking_quotes', ['used_at' => null]);
+        $this->assertDatabaseCount('tickets', 0);
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('mobile_payments', 0);
+    }
+
+    public function test_increasing_reservation_minutes_after_a_quote_blocks_a_new_mobile_counter_reservation(): void
+    {
+        $quote = $this->postJson('/api/mobile/v1/bookings/quote', $this->quoteInput())->assertOk();
+        DB::table('terminals')->update(['reservation_cancel' => 1500]);
+        $this->postJson('/api/mobile/v1/bookings', [
+            'quote_token' => $quote->json('data.quote_token'), 'payment_method' => 'counter',
+        ])->assertNotFound();
+        $this->assertDatabaseCount('tickets', 0);
+        $this->assertDatabaseCount('invoices', 0);
+    }
+
     public function test_departure_date_passing_midnight_invalidates_a_previously_valid_quote()
     {
+        DB::table('terminals')->update(['reservation_cancel' => 0]);
         DB::table('schedule_details')->update(['departure_time' => '23:59:30']);
         Carbon::setTestNow(Carbon::parse('2026-09-13 23:59:00'));
         $quote = $this->postJson('/api/mobile/v1/bookings/quote', $this->quoteInput())->assertOk();
@@ -483,6 +585,7 @@ class MobileSchedulingRulesTest extends TestCase
 
     public function test_departure_boundary_invalidates_a_quote_before_seats_are_created(): void
     {
+        DB::table('terminals')->update(['reservation_cancel' => 0]);
         Carbon::setTestNow(Carbon::parse('2026-09-13 11:59:59', 'Asia/Karachi'));
         $this->getJson($this->searchUrl())->assertOk()->assertJsonCount(1, 'data');
         $quote = $this->postJson('/api/mobile/v1/bookings/quote', $this->quoteInput())->assertOk();
@@ -495,6 +598,7 @@ class MobileSchedulingRulesTest extends TestCase
 
     public function test_search_keeps_future_boarding_times_in_pakistan_timezone(): void
     {
+        DB::table('terminals')->update(['reservation_cancel' => null]);
         $detail = (array) DB::table('schedule_details')->where('id', 50)->first();
         DB::table('schedule_details')->insert(array_merge($detail, ['id' => 51, 'departure_time' => '12:00:01']));
         Carbon::setTestNow(Carbon::parse('2026-09-13 07:00:00', 'UTC'));
@@ -911,7 +1015,7 @@ class MobileSchedulingRulesTest extends TestCase
             'short timer' => [5, 5],
             'above the former default' => [20, 20],
             'two hours' => [120, 120],
-            'departure before timer' => [1500, 1440],
+            'one minute left after the hold' => [1439, 1439],
             'disabled timer' => [0, 1440],
             'unset timer' => [null, 1440],
         ];
@@ -919,6 +1023,8 @@ class MobileSchedulingRulesTest extends TestCase
 
     public function test_two_hour_terminal_keeps_both_seats_until_payment_verification()
     {
+        // This noon departure will close to new customers in one second.
+        Carbon::setTestNow(Carbon::parse('2026-09-13 09:59:59', 'Asia/Karachi'));
         DB::table('terminals')->where('id', 10)->update(['reservation_cancel' => 120]);
         $this->postJson('/api/mobile/v1/bookings', $this->paymentInput(['1', '2']))->assertCreated();
         $payment = \App\Models\MobilePayment::firstOrFail();
@@ -928,6 +1034,7 @@ class MobileSchedulingRulesTest extends TestCase
             ->push($this->paidGatewayResponse($payment));
 
         Carbon::setTestNow(now()->addMinutes(10)->addSeconds(25));
+        $this->getJson($this->searchUrl())->assertOk()->assertJsonPath('data', []);
         $this->artisan('mobile:reconcile-payments')->assertExitCode(0);
         $this->assertSame('pending', $payment->fresh()->status);
         $this->assertSame(2, \App\Models\Ticket::where('type', 'advance booking')->count());
@@ -974,7 +1081,7 @@ class MobileSchedulingRulesTest extends TestCase
         $permission = $issued ? 'cancel-ticket' : 'reserved-cancel';
         $role = \App\Models\admin\Role::create(['permissions' => []]);
         Sanctum::actingAs(new \App\Models\User([
-            'id' => 20, 'company_id' => 1, 'role_id' => $role->id, 'name' => 'ERP operator',
+            'id' => 21, 'company_id' => 1, 'role_id' => $role->id, 'name' => 'ERP operator',
         ]));
         $url = '/api/web/v1/booking/canceling' . ($bulk ? '/all' : '');
         $body = $bulk ? ['cancelAllSeat' => [$ticket->id], 'percentage' => 0, 'reason' => 'Staff cancellation'] : [
@@ -986,7 +1093,7 @@ class MobileSchedulingRulesTest extends TestCase
         $role->update(['permissions' => [['childs' => [['buttons' => [['name' => $permission, 'allow' => true]]]]]]]);
         $this->postJson($url, $body)->assertOk();
         $this->assertDatabaseHas('booking_cancels', [
-            'ticket_id' => $ticket->id, 'type' => $issued ? 'booked' : 'advance booking', 'added_by' => 20,
+            'ticket_id' => $ticket->id, 'type' => $issued ? 'booked' : 'advance booking', 'added_by' => 21,
         ]);
         $this->assertSoftDeleted('tickets', ['id' => $ticket->id, 'type' => 'canceled']);
 
@@ -1004,6 +1111,7 @@ class MobileSchedulingRulesTest extends TestCase
                 ->assertJsonPath('data.qr_value', null);
             $this->assertSoftDeleted('tickets', ['id' => $ticket->id, 'type' => 'canceled']);
             $this->assertDatabaseCount('booking_cancels', 1);
+            $this->assertDatabaseHas('booking_cancels', ['ticket_id' => $ticket->id, 'added_by' => 21]);
         }
     }
 
@@ -1050,7 +1158,16 @@ class MobileSchedulingRulesTest extends TestCase
         $this->assertSoftDeleted('tickets', ['id' => $legacy->id, 'type' => 'canceled']);
         $this->assertSoftDeleted('tickets', ['id' => $otherCompany->id, 'type' => 'canceled']);
         $this->artisan('mobile:reconcile-payments')->assertExitCode(0);
-        $this->assertSoftDeleted('tickets', ['id' => $mobile->id, 'type' => 'canceled']);
+        $this->assertSoftDeleted('tickets', [
+            'id' => $mobile->id, 'type' => 'canceled', 'added_by' => 20, 'updated_by' => 20,
+        ]);
+        $this->assertDatabaseHas('booking_cancels', ['ticket_id' => $legacy->id, 'added_by' => 0]);
+        $this->assertDatabaseHas('booking_cancels', [
+            'ticket_id' => $mobile->id, 'added_by' => 0, 'reason' => 'Mobile payment reservation expired',
+        ]);
+        $this->assertTrue(DB::table('activity_logs')->where('activity_by', 20)
+            ->where('message', 'like', 'Payment reservation expired | invoice id: ' . $mobile->invoice_id . ' | payment: %')
+            ->exists());
         $this->assertDatabaseHas('mobile_payments', ['status' => 'expired']);
         $this->assertSame(1, DB::table('booking_cancels')->where('ticket_id', $mobile->id)->count());
     }
@@ -1916,6 +2033,7 @@ class MobileSchedulingRulesTest extends TestCase
         $this->postJson('/api/mobile/v1/bookings/' . $booking->json('data.id') . '/payment/refresh')->assertOk()
             ->assertJsonPath('data.payment.status', 'review_required')->assertJsonPath('data.qr_value', null);
         $this->assertSoftDeleted('tickets', ['invoice_id' => $booking->json('data.id')]);
+        $this->assertDatabaseHas('booking_cancels', ['added_by' => 0, 'type' => 'advance booking']);
         $this->assertDatabaseHas('tickets', ['seat_no' => '2', 'type' => 'booked', 'deleted_at' => null]);
     }
 

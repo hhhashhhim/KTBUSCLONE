@@ -17,21 +17,37 @@ use RuntimeException;
 
 class MobileSchedulePolicy
 {
-    public function eligibleDetails(int $companyId, int $terminalId, int $originId, int $destinationId, string $date): Builder
+    public function eligibleDetails(int $companyId, int $terminalId, int $originId, int $destinationId, string $date, bool $forSearch = false): Builder
     {
-        return $this->visibleDetails($companyId, $terminalId)
+        $query = $this->visibleDetails($companyId, $terminalId)
             ->with([
                 'departure_city:id,name', 'destination_city:id,name', 'bus_class:id,name,seat_map',
                 'schedule',
                 'schedule.route:id,name,online_seat_choices,online_seats,hide',
                 'schedule.route.fares:id,route_id,departure_city_id,destination_city_id',
-            ])
-            ->where('departure_id', $originId)->where('destination_id', $destinationId)
-            ->where('departure_date', $date);
+            ]);
+        $journey = ['departure_id' => $originId, 'destination_id' => $destinationId, 'departure_date' => $date];
+        if (!$forSearch) {
+            return $query->where($journey);
+        }
+
+        $day = app(MobileScheduleCandidates::class)->forDay($companyId, $date);
+        if ($day !== null) {
+            $ids = $day['pairs'][$originId][$destinationId] ?? [];
+            // Recheck every candidate and include newly appended ERP rows in the same live query.
+            return $query->where($journey)->where(function ($candidates) use ($ids, $day) {
+                $candidates->whereIntegerInRaw('schedule_details.id', $ids)
+                    ->orWhere('schedule_details.id', '>', $day['last_id']);
+            });
+        }
+
+        // Materialize only this journey before applying the correlated visibility checks.
+        // DISTINCT prevents merging in MySQL/MariaDB. Selecting the full row retains the detail ID.
+        $segments = ScheduleDetail::query()->distinct()->where('company_id', $companyId)->where($journey);
+        return $query->fromSub($segments, 'schedule_details');
     }
 
-    /** Shared city-catalog and journey visibility; no fares or seat maps are loaded here. */
-    public function visibleDetails(int $companyId, int $terminalId): Builder
+    public static function onlineTerminal(int $companyId, int $terminalId): Terminal
     {
         $terminal = Terminal::query()->whereKey($terminalId)
             ->where('company_id', $companyId)->where('hide', 0)->first();
@@ -39,8 +55,33 @@ class MobileSchedulePolicy
             throw new RuntimeException('Configure an active online terminal for mobile bookings.', 503);
         }
 
+        return $terminal;
+    }
+
+    /** Shared city-catalog and journey visibility; no fares or seat maps are loaded here. */
+    public function visibleDetails(int $companyId, int $terminalId, bool $cityCatalog = false, ?int $originId = null): Builder
+    {
+        $terminal = self::onlineTerminal($companyId, $terminalId);
         $now = now();
-        $query = ScheduleDetail::query()
+        $endDate = is_null($terminal->advance_booking)
+            ? null : $now->copy()->addDays((int) $terminal->advance_booking)->toDateString();
+        $query = ScheduleDetail::query();
+        if ($cityCatalog) {
+            // Materialize upcoming segments before the correlated ERP visibility checks.
+            // DISTINCT keeps the optimizer from merging this back into a historical scan.
+            $segments = ScheduleDetail::query()->distinct()->select([
+                'company_id', 'schedule_id', 'schedule_date', 'departure_id',
+                'destination_id', 'departure_date', 'departure_time', 'deleted_at',
+            ])->where('company_id', $companyId)->where('departure_date', '>=', $now->toDateString());
+            if ($endDate !== null) {
+                $segments->where('departure_date', '<', $endDate);
+            }
+            if ($originId !== null) {
+                $segments->where('departure_id', $originId);
+            }
+            $query->fromSub($segments, 'schedule_details');
+        }
+        $query
             ->where('company_id', $companyId)
             // Use this passenger's boarding segment, not the bus's first stop.
             ->where(function ($upcoming) use ($now) {
@@ -83,20 +124,33 @@ class MobileSchedulePolicy
                 ->where('company_id', $companyId)->whereNotNull('schedule_id')
                 ->whereColumn('schedule_date', 'schedule_details.schedule_date'));
 
-        if (!is_null($terminal->advance_booking)) {
+        if ($endDate !== null) {
             // ERP uses an exclusive upper date: one day means today only.
-            $query->where('departure_date', '<', now()->addDays((int) $terminal->advance_booking)->toDateString());
+            $query->where('departure_date', '<', $endDate);
         }
 
         return $query;
     }
 
+    /** A new mobile reservation needs the full terminal window before boarding. */
+    public static function reservationDeadline(ScheduleDetail $detail, Terminal $terminal): ?Carbon
+    {
+        $departure = Carbon::parse($detail->departure_date . ' ' . $detail->departure_time, config('app.timezone'));
+        $minutes = max(0, (int) $terminal->reservation_cancel);
+        $deadline = now()->addMinutes($minutes);
+        if ($departure->lte($deadline)) {
+            return null;
+        }
+
+        // With no terminal timer, checkout stays open until the passenger boards.
+        return $minutes > 0 ? $deadline : $departure;
+    }
+
     public function bookingIsOpen(ScheduleDetail $detail, int $companyId, int $terminalId, ?MobileSearchData $search = null): bool
     {
-        // Recheck after the query, including when the ERP opening-window switch
-        // is disabled. That switch never authorizes a departed mobile journey.
-        if (Carbon::parse($detail->departure_date . ' ' . $detail->departure_time, config('app.timezone'))
-            ->lessThanOrEqualTo(now())) {
+        // The reservation cutoff applies independently of the ERP sales opening time.
+        $terminal = $search ? $search->terminal : self::onlineTerminal($companyId, $terminalId);
+        if (self::reservationDeadline($detail, $terminal) === null) {
             return false;
         }
 

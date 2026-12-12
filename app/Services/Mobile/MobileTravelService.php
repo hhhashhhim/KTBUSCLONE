@@ -12,6 +12,7 @@ use App\Models\Terminal;
 use App\Models\TerminalDiscount;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class MobileTravelService
@@ -48,6 +49,32 @@ class MobileTravelService
         return $this->cityOptions();
     }
 
+    public function citiesWithDestinations(): Collection
+    {
+        $pairs = $this->policy->visibleDetails($this->companyId(), $this->terminalId(), true)
+            ->select('departure_id', 'destination_id')->distinct();
+
+        // Resolve names for distinct, already-authorized pairs in one statement.
+        $rows = DB::query()->fromSub($pairs, 'pairs')
+            ->join('cities as origin', 'origin.id', '=', 'pairs.departure_id')
+            ->join('cities as dest', 'dest.id', '=', 'pairs.destination_id')
+            ->orderBy('origin.name')->orderBy('origin.id')->orderBy('dest.name')->orderBy('dest.id')
+            ->get(['origin.id as origin_id', 'origin.name as origin_name',
+                'dest.id as destination_id', 'dest.name as destination_name']);
+
+        return $rows->groupBy('origin_id')->map(function (Collection $rows) {
+            $origin = $rows->first();
+            $destinations = $rows->reject(function ($row) {
+                return $row->origin_id == $row->destination_id;
+            })->map(function ($row) {
+                return ['id' => (int) $row->destination_id, 'name' => $row->destination_name];
+            })->values();
+
+            return ['id' => (int) $origin->origin_id, 'name' => $origin->origin_name,
+                'destinations' => $destinations];
+        })->values();
+    }
+
     public function destinations(int $originId): Collection
     {
         return $this->cityOptions($originId);
@@ -56,7 +83,7 @@ class MobileTravelService
     private function cityOptions(?int $originId = null): Collection
     {
         $companyId = $this->companyId();
-        $details = $this->policy->visibleDetails($companyId, $this->terminalId());
+        $details = $this->policy->visibleDetails($companyId, $this->terminalId(), true, $originId);
 
         if (is_null($originId)) {
             $details->select('departure_id');
@@ -80,7 +107,7 @@ class MobileTravelService
     {
         $companyId = $this->companyId();
         $terminalId = $this->terminalId();
-        $details = $this->policy->eligibleDetails($companyId, $terminalId, $originId, $destinationId, $date)
+        $details = $this->policy->eligibleDetails($companyId, $terminalId, $originId, $destinationId, $date, true)
             ->orderBy('departure_time')->get();
         if ($details->isEmpty()) {
             return collect();

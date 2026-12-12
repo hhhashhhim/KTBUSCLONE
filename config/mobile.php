@@ -4,6 +4,8 @@ return [
     'registration_ttl_hours' => (int) env('MOBILE_REGISTRATION_TTL_HOURS', 24),
     'biometric_login_enabled' => (bool) env('MOBILE_BIOMETRIC_LOGIN_ENABLED', true),
     'biometric_session_days' => (int) env('MOBILE_BIOMETRIC_SESSION_DAYS', 30),
+    // Enable only after every ERP cancellation runtime supports the mobile award ledger.
+    'loyalty_earning_enabled' => (bool) env('MOBILE_LOYALTY_EARNING_ENABLED', false),
     'company_id' => env('MOBILE_COMPANY_ID'),
     'terminal_id' => env('MOBILE_TERMINAL_ID'),
     'booking_user_id' => env('MOBILE_BOOKING_USER_ID'),

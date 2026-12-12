@@ -34,6 +34,7 @@ class MobileLoyaltyEarningTest extends TestCase
         config()->set('cache.default', 'array');
         config()->set('mobile.booking_user_id', 20);
         config()->set('mobile_payments.environment', 'sandbox');
+        config()->set('mobile.loyalty_earning_enabled', true);
         // Earning does not depend on enabling the separate redemption switch.
         config()->set('mobile.features.wallet', false);
         Carbon::setTestNow(Carbon::parse('2026-11-08 10:00:00', 'Asia/Karachi'));
@@ -97,6 +98,36 @@ class MobileLoyaltyEarningTest extends TestCase
         $wallet = app(MobileLoyaltyService::class)->wallet(PassengerAccount::find(99));
         $this->assertSame(20, $wallet['points_available']);
         $this->assertSame(2, Ticket::where('type', 'booked')->count());
+    }
+
+    public function test_disabled_earning_confirms_payment_without_the_ledger_or_crediting_points(): void
+    {
+        config()->set('mobile.loyalty_earning_enabled', false);
+        (new \CreateMobileLoyaltyAwardsTable())->down();
+
+        $this->assertSame('paid', $this->payments()->refresh($this->payment)->status);
+        $this->assertBalance(10);
+        $this->assertSame(2, Ticket::where('type', 'booked')->count());
+        $this->assertFalse(Schema::hasTable('mobile_loyalty_awards'));
+        $this->assertSame(0, DB::table('activity_logs')->where('message', 'like', 'Mobile loyalty earned%')->count());
+    }
+
+    public function test_disabling_earning_still_reverses_existing_awards_and_returns_redeemed_points_once(): void
+    {
+        $this->payment->update(['wallet_card_id' => 7, 'wallet_points' => 2]);
+        Ticket::query()->update(['points_usage' => 1]);
+        $this->payments()->refresh($this->payment);
+        $this->assertBalance(20);
+
+        config()->set('mobile.loyalty_earning_enabled', false);
+        $staleTicket = Ticket::find(1);
+        $this->cancel(1);
+        $this->assertBalance(16);
+        $this->assertTrue(app(MobileLoyaltyEarningService::class)->reverseTicket($staleTicket));
+        $this->assertBalance(16);
+        $this->cancel(2);
+        $this->assertBalance(12);
+        $this->assertSame(2, DB::table('mobile_loyalty_awards')->whereNotNull('reversed_at')->count());
     }
 
     public function test_distance_earning_is_once_per_booking_and_reverses_exactly_after_settings_change(): void

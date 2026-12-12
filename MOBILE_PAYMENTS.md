@@ -67,6 +67,8 @@ Validation uses `422` with field errors. Ownership failures return `404`; verifi
 
 ## Settlement and expiry
 
+When the mobile payment service automatically releases a seat, it writes `booking_cancels.added_by = 0`, the same value as `reserved:cancel`. All Booking displays **Auto** under **Canceled By** for these releases. **Booked By** and the payment activity log retain the mobile service account. Manual cancellations keep the staff member's ID. Existing records are unchanged.
+
 The payment ledger stores integer paisa, currency, merchant method, immutable transaction reference, original invoice/quote, expiry, and wallet provenance. It never stores raw gateway response bodies or card details. JazzCash inquiries validate the stored reference and exact amount and check merchant/currency/bill reference when present; returned signatures are verified when present. Bank Alfalah inquiries validate reference, amount, merchant and store. Browser success messages cannot confirm a booking.
 
 All mobile reservations use the ERP/API `advance booking` ticket type, including online payment holds. Verified payment changes tickets to `booked`; cancellation uses `canceled` and soft deletion. The ERP Cancel Ticket control therefore uses its existing `reserved-cancel` permission for holds and `cancel-ticket` for issued tickets. No mobile-specific ticket type is written. Advance/partial history records use the same ERP types.
@@ -75,7 +77,9 @@ Online holds have no legacy JazzCash ticket transaction ID until verified, so th
 
 Settlement uses the existing schedule cache lock and a database transaction with locked payment/ticket rows. Confirmation requires all expected pending seats and the stored amount to still match before expiry. Duplicate success does not reconfirm tickets. Expiry soft-deletes only the matching pending tickets, creates cancellation/audit records, and returns the loyalty points still attached to those tickets to their original card. Released ticket points are zeroed to prevent a second return.
 
-At booking creation, the backend reads **Reservation Cancel (in minutes)** from the configured ERP mobile terminal. A positive value sets the full hold duration, subject to the passenger's departure time. For example, a 120-minute setting gives a booking made at 17:50 a deadline of 19:50 unless the passenger leaves earlier. With zero or null, the ERP timer is disabled and online checkout expires at departure. The ten-minute fare quote is independent of the seat hold.
+Mobile search and new bookings use **Reservation Cancel (in minutes)** from the configured ERP mobile terminal. A positive value requires the full hold to end strictly before the passenger's scheduled boarding time. At 17:50 with a 120-minute setting, the app offers departures after 19:50 and a new online booking has a 19:50 payment deadline. Zero or null allows any otherwise eligible future departure and sets the checkout deadline to boarding time.
+
+The ten-minute fare quote does not reserve seats. The backend rechecks the cutoff when the passenger books. Once seats are held, payment verification continues against the original deadline even after the departure stops appearing in search.
 
 The backend no longer uses `MOBILE_CHECKOUT_MINUTES` or a 30-minute maximum. Existing payment deadlines stay unchanged. No data migration or Flutter rebuild is required.
 
